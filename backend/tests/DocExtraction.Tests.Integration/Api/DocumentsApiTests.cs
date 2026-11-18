@@ -18,6 +18,14 @@ public class DocumentsApiTests : IClassFixture<WebApplicationFactory<Program>>
     }
 
     [Fact]
+    public async Task SwaggerJson_ShouldReturnOk()
+    {
+        var response = await _client.GetAsync("/swagger/v1/swagger.json");
+        var content = await response.Content.ReadAsStringAsync();
+        Assert.True(response.IsSuccessStatusCode, $"Swagger failed: {response.StatusCode} - {content}");
+    }
+
+    [Fact]
     public async Task HealthCheck_ShouldReturnOk()
     {
         var response = await _client.GetAsync("/api/health");

@@ -6,6 +6,13 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace DocExtraction.Api.Controllers;
 
+public class DocumentUploadForm
+{
+    public IFormFile File { get; set; } = null!;
+    public string TargetSchema { get; set; } = "SI_V1";
+    public string SchemaVersion { get; set; } = "1.0";
+}
+
 [ApiController]
 [Route("api/[controller]")]
 public class DocumentsController : ControllerBase
@@ -33,11 +40,10 @@ public class DocumentsController : ControllerBase
     [ProducesResponseType(typeof(UploadDocumentResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Upload(
-        [FromForm] IFormFile file,
-        [FromForm] string targetSchema = "SI_V1",
-        [FromForm] string schemaVersion = "1.0",
+        [FromForm] DocumentUploadForm form,
         CancellationToken cancellationToken = default)
     {
+        var file = form?.File;
         if (file == null || file.Length == 0)
         {
             return BadRequest(new { error = "File is required and cannot be empty." });
@@ -56,8 +62,8 @@ public class DocumentsController : ControllerBase
             {
                 FileStream = stream,
                 FileName = file.FileName,
-                TargetSchema = targetSchema,
-                SchemaVersion = schemaVersion,
+                TargetSchema = form!.TargetSchema,
+                SchemaVersion = form.SchemaVersion,
                 IdempotencyKey = idempotencyKey
             };
 
