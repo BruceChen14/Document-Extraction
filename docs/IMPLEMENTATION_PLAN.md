@@ -26,7 +26,7 @@ flowchart LR
 ## Phase 1 — 後端基礎、資料庫與狀態機 (Foundation / Database / State Machine)
 
 ### 1.1 目標
-建立以 C# (.NET 6.0) 為核心的 Web API / Orchestrator 基礎架構，包含 SQLite 資料庫存取、Migration、Domain 狀態機模型、檔案儲存及冪等性（Idempotency）管理。
+建立以 C# (.NET 8.0 LTS) 為核心的 Web API / Orchestrator 基礎架構，包含 SQLite 資料庫存取、Migration、Domain 狀態機模型、檔案儲存及冪等性（Idempotency）管理。
 
 ### 1.2 預計新增／修改檔案清單
 ```text
@@ -79,8 +79,8 @@ flowchart LR
 ```
 
 ### 1.3 具體工作項目
-1. **建立 .NET 6 Solution 與分層專案**：
-   - 建立 `DocExtraction.sln`，加入 Api、Application、Domain、Infrastructure 及測試專案，統一設定 `<TargetFramework>net6.0</TargetFramework>`。
+1. **建立 .NET 8 Solution 與分層專案**：
+   - 建立 `DocExtraction.sln`，加入 Api、Application、Domain、Infrastructure 及測試專案，統一設定 `<TargetFramework>net8.0</TargetFramework>`。
 2. **實作 Domain 實體與合法狀態機**：
    - 定義 12 個狀態轉換規則（`RECEIVED` → `PARSING` → `PARSED` → `EXTRACTING` → `EXTRACTED` → `AUTO_APPROVED` / `PENDING_REVIEW` 等）。
    - 禁止非法狀態躍遷，每次轉換自動拋出或記錄 `DocumentEvent`。

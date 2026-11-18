@@ -10,7 +10,7 @@
 | 項目 | 本機規格 / 版本 | 備註 |
 |---|---|---|
 | 作業系統 | Windows 10/11 (win32 x64) | PowerShell 終端機 |
-| .NET SDK | **6.0.401** (`C:\Program Files\dotnet\sdk\6.0.401`) | 後續 C# 專案以 `net6.0` 為目標架構 |
+| **.NET SDK** | **8.0.428** (`C:\Users\chen0205\AppData\Local\Microsoft\dotnet\sdk\8.0.428`) | 後續 C# 專案統一以 **`net8.0` (LTS)** 為目標架構 |
 | Node.js | **v24.20.0** | 支援 Angular 21 |
 | npm | **11.19.0** | |
 | Angular CLI | **21.1.4** | 用於前端 Review UI 開發 |
