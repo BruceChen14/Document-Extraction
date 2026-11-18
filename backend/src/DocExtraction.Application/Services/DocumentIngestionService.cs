@@ -1,0 +1,121 @@
+using System.Text.Json;
+using DocExtraction.Application.DTOs;
+using DocExtraction.Application.Interfaces;
+using DocExtraction.Domain.Entities;
+using DocExtraction.Domain.Enums;
+
+namespace DocExtraction.Application.Services;
+
+public class DocumentIngestionService
+{
+    private readonly IDocumentRepository _documentRepository;
+    private readonly IFileStorageService _fileStorageService;
+
+    public DocumentIngestionService(IDocumentRepository documentRepository, IFileStorageService fileStorageService)
+    {
+        _documentRepository = documentRepository;
+        _fileStorageService = fileStorageService;
+    }
+
+    public async Task<UploadDocumentResponse> IngestAsync(UploadDocumentRequest request, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(request.TargetSchema))
+        {
+            throw new ArgumentException("Target schema must be specified.", nameof(request.TargetSchema));
+        }
+
+        // V1 Initial Schema validation
+        var normalizedSchema = request.TargetSchema.Trim().ToUpperInvariant();
+        if (normalizedSchema != "SI_V1")
+        {
+            throw new NotSupportedException($"Target schema '{request.TargetSchema}' is not supported in V1. Supported schemas: SI_V1.");
+        }
+
+        var schemaVersion = string.IsNullOrWhiteSpace(request.SchemaVersion) ? "1.0" : request.SchemaVersion.Trim();
+
+        // 1. Save file to storage and calculate SHA-256
+        var (relativePath, _, sha256) = await _fileStorageService.SaveRawFileAsync(request.FileStream, request.FileName, cancellationToken);
+
+        // 2. Resolve Idempotency Key
+        var idempotencyKey = string.IsNullOrWhiteSpace(request.IdempotencyKey)
+            ? $"upload:{sha256}"
+            : request.IdempotencyKey.Trim();
+
+        // 3. Check for existing document with this idempotency key
+        var existingDoc = await _documentRepository.GetByIdempotencyKeyAsync(idempotencyKey, cancellationToken);
+        if (existingDoc != null)
+        {
+            return new UploadDocumentResponse
+            {
+                DocId = existingDoc.DocId,
+                Status = existingDoc.Status,
+                IsDuplicate = true,
+                Sha256 = existingDoc.Sha256
+            };
+        }
+
+        // 4. Resolve Source Type
+        var sourceType = request.SourceType ?? DetectSourceType(request.FileName);
+
+        // 5. Generate Doc ID
+        var docId = $"DOC-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
+
+        // 6. Build Document entity
+        var document = new Document
+        {
+            DocId = docId,
+            ParentDocId = request.ParentDocId,
+            IdempotencyKey = idempotencyKey,
+            SourceType = sourceType,
+            TargetSchema = normalizedSchema,
+            SchemaVersion = schemaVersion,
+            OriginalFilename = request.FileName,
+            Sha256 = sha256,
+            RawFilePath = relativePath,
+            ReceivedAt = DateTime.UtcNow,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
+        };
+
+        var initialEvent = new DocumentEvent
+        {
+            DocId = docId,
+            EventType = "DOCUMENT_RECEIVED",
+            FromStatus = null,
+            ToStatus = DocumentStatus.RECEIVED.ToString(),
+            DetailsJson = JsonSerializer.Serialize(new
+            {
+                originalFilename = request.FileName,
+                sha256,
+                idempotencyKey,
+                sourceType = sourceType.ToString(),
+                targetSchema = normalizedSchema
+            }),
+            CreatedAt = DateTime.UtcNow
+        };
+        document.Events.Add(initialEvent);
+
+        await _documentRepository.AddAsync(document, cancellationToken);
+        await _documentRepository.SaveChangesAsync(cancellationToken);
+
+        return new UploadDocumentResponse
+        {
+            DocId = docId,
+            Status = document.Status,
+            IsDuplicate = false,
+            Sha256 = sha256
+        };
+    }
+
+    private static SourceType DetectSourceType(string filename)
+    {
+        var ext = Path.GetExtension(filename).ToLowerInvariant();
+        return ext switch
+        {
+            ".pdf" => SourceType.PDF_NATIVE,
+            ".eml" or ".msg" => SourceType.EMAIL,
+            ".png" or ".jpg" or ".jpeg" or ".tif" or ".tiff" => SourceType.IMAGE,
+            _ => throw new NotSupportedException($"Unsupported file type '{ext}'. Supported extensions: .pdf, .eml, .png, .jpg, .jpeg.")
+        };
+    }
+}

@@ -1,0 +1,240 @@
+using DocExtraction.Application.DTOs;
+using DocExtraction.Application.Interfaces;
+using DocExtraction.Application.Services;
+using DocExtraction.Domain.Enums;
+using Microsoft.AspNetCore.Mvc;
+
+namespace DocExtraction.Api.Controllers;
+
+[ApiController]
+[Route("api/[controller]")]
+public class DocumentsController : ControllerBase
+{
+    private readonly DocumentIngestionService _ingestionService;
+    private readonly IDocumentRepository _documentRepository;
+    private readonly IFileStorageService _fileStorageService;
+    private readonly ILogger<DocumentsController> _logger;
+
+    public DocumentsController(
+        DocumentIngestionService ingestionService,
+        IDocumentRepository documentRepository,
+        IFileStorageService fileStorageService,
+        ILogger<DocumentsController> logger)
+    {
+        _ingestionService = ingestionService;
+        _documentRepository = documentRepository;
+        _fileStorageService = fileStorageService;
+        _logger = logger;
+    }
+
+    [HttpPost("upload")]
+    [Consumes("multipart/form-data")]
+    [ProducesResponseType(typeof(UploadDocumentResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(UploadDocumentResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Upload(
+        [FromForm] IFormFile file,
+        [FromForm] string targetSchema = "SI_V1",
+        [FromForm] string schemaVersion = "1.0",
+        CancellationToken cancellationToken = default)
+    {
+        if (file == null || file.Length == 0)
+        {
+            return BadRequest(new { error = "File is required and cannot be empty." });
+        }
+
+        string? idempotencyKey = null;
+        if (Request.Headers.TryGetValue("Idempotency-Key", out var headerKey) && !string.IsNullOrWhiteSpace(headerKey))
+        {
+            idempotencyKey = headerKey.ToString();
+        }
+
+        try
+        {
+            await using var stream = file.OpenReadStream();
+            var request = new UploadDocumentRequest
+            {
+                FileStream = stream,
+                FileName = file.FileName,
+                TargetSchema = targetSchema,
+                SchemaVersion = schemaVersion,
+                IdempotencyKey = idempotencyKey
+            };
+
+            var result = await _ingestionService.IngestAsync(request, cancellationToken);
+            if (result.IsDuplicate)
+            {
+                _logger.LogInformation("Duplicate document detected with key {Key}, docId {DocId}", idempotencyKey, result.DocId);
+                return Ok(result);
+            }
+
+            _logger.LogInformation("Document successfully ingested with docId {DocId}", result.DocId);
+            return StatusCode(StatusCodes.Status201Created, result);
+        }
+        catch (NotSupportedException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> GetDocuments(
+        [FromQuery] DocumentStatus? status,
+        [FromQuery] SourceType? sourceType,
+        [FromQuery] string? targetSchema,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        CancellationToken cancellationToken = default)
+    {
+        if (page < 1) page = 1;
+        if (pageSize < 1 || pageSize > 100) pageSize = 20;
+
+        var total = await _documentRepository.CountDocumentsAsync(status, sourceType, targetSchema, cancellationToken);
+        var docs = await _documentRepository.QueryDocumentsAsync(status, sourceType, targetSchema, page, pageSize, cancellationToken);
+
+        var dtos = docs.Select(d => new DocumentDto
+        {
+            DocId = d.DocId,
+            ParentDocId = d.ParentDocId,
+            IdempotencyKey = d.IdempotencyKey,
+            SourceType = d.SourceType.ToString(),
+            TargetSchema = d.TargetSchema,
+            SchemaVersion = d.SchemaVersion,
+            OriginalFilename = d.OriginalFilename,
+            Sha256 = d.Sha256,
+            Status = d.Status.ToString(),
+            ProcessingError = d.ProcessingError,
+            ErrorStage = d.ErrorStage,
+            ReceivedAt = d.ReceivedAt,
+            ParsedAt = d.ParsedAt,
+            ExtractedAt = d.ExtractedAt,
+            AutoApprovedAt = d.AutoApprovedAt,
+            HumanApprovedAt = d.HumanApprovedAt,
+            DispatchedAt = d.DispatchedAt
+        }).ToList();
+
+        return Ok(new
+        {
+            total,
+            page,
+            pageSize,
+            items = dtos
+        });
+    }
+
+    [HttpGet("{docId}")]
+    public async Task<IActionResult> GetDocumentById(string docId, CancellationToken cancellationToken = default)
+    {
+        var doc = await _documentRepository.GetByIdAsync(docId, includeDetails: true, cancellationToken);
+        if (doc == null)
+        {
+            return NotFound(new { error = $"Document with ID '{docId}' not found." });
+        }
+
+        return Ok(new
+        {
+            docId = doc.DocId,
+            parentDocId = doc.ParentDocId,
+            idempotencyKey = doc.IdempotencyKey,
+            sourceType = doc.SourceType.ToString(),
+            targetSchema = doc.TargetSchema,
+            schemaVersion = doc.SchemaVersion,
+            originalFilename = doc.OriginalFilename,
+            sha256 = doc.Sha256,
+            status = doc.Status.ToString(),
+            modelName = doc.ModelName,
+            promptVersion = doc.PromptVersion,
+            draftJson = doc.DraftJson,
+            finalJson = doc.FinalJson,
+            validationErrors = doc.ValidationErrors,
+            processingError = doc.ProcessingError,
+            errorStage = doc.ErrorStage,
+            receivedAt = doc.ReceivedAt,
+            parsedAt = doc.ParsedAt,
+            extractedAt = doc.ExtractedAt,
+            autoApprovedAt = doc.AutoApprovedAt,
+            humanApprovedAt = doc.HumanApprovedAt,
+            dispatchedAt = doc.DispatchedAt,
+            events = doc.Events.Select(e => new
+            {
+                e.EventId,
+                e.EventType,
+                e.FromStatus,
+                e.ToStatus,
+                e.DetailsJson,
+                e.CreatedAt
+            }),
+            reviewAudits = doc.ReviewAudits.Select(a => new
+            {
+                a.AuditId,
+                a.Reviewer,
+                a.Action,
+                a.FieldPath,
+                a.OldValueJson,
+                a.NewValueJson,
+                a.EvidenceJson,
+                a.Note,
+                a.CreatedAt
+            })
+        });
+    }
+
+    [HttpGet("{docId}/events")]
+    public async Task<IActionResult> GetEvents(string docId, CancellationToken cancellationToken = default)
+    {
+        var doc = await _documentRepository.GetByIdAsync(docId, includeDetails: true, cancellationToken);
+        if (doc == null)
+        {
+            return NotFound(new { error = $"Document with ID '{docId}' not found." });
+        }
+
+        var events = doc.Events.OrderBy(e => e.CreatedAt).Select(e => new
+        {
+            e.EventId,
+            e.EventType,
+            e.FromStatus,
+            e.ToStatus,
+            e.DetailsJson,
+            e.CreatedAt
+        });
+
+        return Ok(events);
+    }
+
+    [HttpGet("{docId}/source")]
+    public async Task<IActionResult> GetSourceFile(string docId, CancellationToken cancellationToken = default)
+    {
+        var doc = await _documentRepository.GetByIdAsync(docId, includeDetails: false, cancellationToken);
+        if (doc == null)
+        {
+            return NotFound(new { error = $"Document with ID '{docId}' not found." });
+        }
+
+        if (!_fileStorageService.Exists(doc.RawFilePath))
+        {
+            return NotFound(new { error = "Raw document file does not exist on storage." });
+        }
+
+        var stream = _fileStorageService.OpenRead(doc.RawFilePath);
+        var contentType = GetContentType(doc.OriginalFilename ?? "file.bin");
+        return File(stream, contentType, doc.OriginalFilename ?? "download.bin");
+    }
+
+    private static string GetContentType(string filename)
+    {
+        var ext = Path.GetExtension(filename).ToLowerInvariant();
+        return ext switch
+        {
+            ".pdf" => "application/pdf",
+            ".eml" => "message/rfc822",
+            ".png" => "image/png",
+            ".jpg" or ".jpeg" => "image/jpeg",
+            ".json" => "application/json",
+            _ => "application/octet-stream"
+        };
+    }
+}
