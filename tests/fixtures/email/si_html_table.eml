@@ -1,0 +1,42 @@
+Subject: HTML SI Table - Booking YMLU88776655
+From: ops@formosa.example
+To: si@carrier.example
+Cc: manager@formosa.example
+Date: Wed, 18 Nov 2026 11:30:00 +0800
+Message-ID: <si-html-002@formosa.example>
+MIME-Version: 1.0
+Content-Type: multipart/alternative;
+ boundary="===============0460760547141548224=="
+
+--===============0460760547141548224==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Fallback plain body.
+
+--===============0460760547141548224==
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+MIME-Version: 1.0
+
+
+    <html>
+      <head>
+        <style>body { font-family: Arial; }</style>
+        <script>alert('xss');</script>
+      </head>
+      <body>
+        <p onclick="evil()">BOOKING NO: YMLU88776655</p>
+        <p>SHIPPER: FORMOSA EXPORT CORP.</p>
+        <p>CONSIGNEE: PACIFIC IMPORT INC.</p>
+        <img src="https://tracker.example/pixel.gif" width="1" height="1" />
+        <table border="1">
+          <tr><th>CONTAINER NO.</th><th>TYPE</th><th>GROSS WEIGHT</th></tr>
+          <tr><td>TGHU1234567</td><td>40HQ</td><td>18500 KGS</td></tr>
+          <tr><td>MSCU7654321</td><td>20GP</td><td>12400 KGS</td></tr>
+        </table>
+      </body>
+    </html>
+    
+
+--===============0460760547141548224==--

@@ -18,17 +18,20 @@ public class DocumentUploadForm
 public class DocumentsController : ControllerBase
 {
     private readonly DocumentIngestionService _ingestionService;
+    private readonly DocumentParsingService _parsingService;
     private readonly IDocumentRepository _documentRepository;
     private readonly IFileStorageService _fileStorageService;
     private readonly ILogger<DocumentsController> _logger;
 
     public DocumentsController(
         DocumentIngestionService ingestionService,
+        DocumentParsingService parsingService,
         IDocumentRepository documentRepository,
         IFileStorageService fileStorageService,
         ILogger<DocumentsController> logger)
     {
         _ingestionService = ingestionService;
+        _parsingService = parsingService;
         _documentRepository = documentRepository;
         _fileStorageService = fileStorageService;
         _logger = logger;
@@ -209,6 +212,74 @@ public class DocumentsController : ControllerBase
         });
 
         return Ok(events);
+    }
+
+    [HttpPost("{docId}/parse")]
+    [ProducesResponseType(typeof(ParseDocumentApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> ParseDocument(string docId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var result = await _parsingService.ParseDocumentAsync(docId, cancellationToken);
+            return Ok(result);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { error = ex.Message });
+        }
+        catch (DocExtraction.Domain.Exceptions.InvalidStateTransitionException ex)
+        {
+            return Conflict(new { error = ex.Message });
+        }
+        catch (FileNotFoundException ex)
+        {
+            return NotFound(new { error = ex.Message });
+        }
+    }
+
+    [HttpPost("{docId}/retry")]
+    [ProducesResponseType(typeof(ParseDocumentApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> RetryDocument(string docId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var result = await _parsingService.RetryFailedDocumentAsync(docId, cancellationToken);
+            return Ok(result);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { error = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(new { error = ex.Message });
+        }
+        catch (NotSupportedException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
+    [HttpGet("{docId}/representation")]
+    public async Task<IActionResult> GetRepresentation(string docId, CancellationToken cancellationToken = default)
+    {
+        var doc = await _documentRepository.GetByIdAsync(docId, includeDetails: false, cancellationToken);
+        if (doc == null)
+        {
+            return NotFound(new { error = $"Document with ID '{docId}' not found." });
+        }
+
+        if (string.IsNullOrWhiteSpace(doc.DocReprPath) || !_fileStorageService.Exists(doc.DocReprPath))
+        {
+            return NotFound(new { error = $"DocumentRepresentation has not been generated for '{docId}'." });
+        }
+
+        var stream = _fileStorageService.OpenRead(doc.DocReprPath);
+        return File(stream, "application/json; charset=utf-8");
     }
 
     [HttpGet("{docId}/source")]

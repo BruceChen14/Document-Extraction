@@ -77,6 +77,23 @@ public class LocalFileStorageService : IFileStorageService
         return combined;
     }
 
+    public string PrepareRepresentationPath(string docId)
+    {
+        var safeDocId = SanitizeFilename(docId);
+        var reprDir = Path.Combine(_storageRoot, "representations");
+        Directory.CreateDirectory(reprDir);
+        var fullPath = Path.Combine(reprDir, $"{safeDocId}.repr.json");
+        return Path.GetRelativePath(_storageRoot, fullPath).Replace('\\', '/');
+    }
+
+    public string PrepareAttachmentsDirectory(string docId)
+    {
+        var safeDocId = SanitizeFilename(docId);
+        var attDir = Path.Combine(_storageRoot, "attachments_tmp", safeDocId);
+        Directory.CreateDirectory(attDir);
+        return attDir;
+    }
+
     public Stream OpenRead(string relativePath)
     {
         var fullPath = GetFullPath(relativePath);

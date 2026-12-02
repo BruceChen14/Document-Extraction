@@ -1,0 +1,32 @@
+Subject: Re: Booking YMLU12345678 Weight Update
+From: shipper@abctrading.example
+To: docs@carrier.example
+Date: Wed, 18 Nov 2026 14:00:00 +0800
+Message-ID: <si-reply-003@abctrading.example>
+MIME-Version: 1.0
+Content-Type: multipart/alternative;
+ boundary="===============8829791267592171200=="
+
+--===============8829791267592171200==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Updated gross weight is 19000 KGS.
+
+--===============8829791267592171200==
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+MIME-Version: 1.0
+
+
+    <html><body>
+      <div>Hi Team,</div>
+      <div>Please update gross weight for TGHU1234567 to 19000 KGS.</div>
+      <blockquote class="gmail_quote">
+        <p>On Tue, 17 Nov 2026 ops wrote:</p>
+        <p>Previous weight was 18500 KGS.</p>
+      </blockquote>
+    </body></html>
+    
+
+--===============8829791267592171200==--

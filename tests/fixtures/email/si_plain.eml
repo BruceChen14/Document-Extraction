@@ -1,0 +1,21 @@
+Subject: SI for Booking YMLU12345678
+From: shipper@abctrading.example
+To: docs@carrier.example
+Date: Wed, 18 Nov 2026 10:00:00 +0800
+Message-ID: <si-plain-001@abctrading.example>
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+MIME-Version: 1.0
+
+Dear Team,
+
+Please find our Shipping Instruction details below:
+BOOKING NO: YMLU12345678
+SHIPPER: ABC TRADING CO., LTD
+CONSIGNEE: XYZ COMPANY LTD
+PORT OF LOADING: KAOHSIUNG
+PORT OF DISCHARGE: LOS ANGELES
+CONTAINER: TGHU1234567 / 40HQ / 18500 KGS
+
+Best regards,
+Operations

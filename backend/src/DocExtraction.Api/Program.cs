@@ -1,5 +1,6 @@
 using DocExtraction.Application.Interfaces;
 using DocExtraction.Application.Services;
+using DocExtraction.Infrastructure.Parser;
 using DocExtraction.Infrastructure.Persistence;
 using DocExtraction.Infrastructure.Persistence.Repositories;
 using DocExtraction.Infrastructure.Storage;
@@ -28,6 +29,8 @@ builder.Services.AddSingleton<IFileStorageService>(new LocalFileStorageService(s
 // Configure Repositories and Application Services
 builder.Services.AddScoped<IDocumentRepository, DocumentRepository>();
 builder.Services.AddScoped<DocumentIngestionService>();
+builder.Services.AddScoped<IDocumentParserClient, PythonDocumentParserClient>();
+builder.Services.AddScoped<DocumentParsingService>();
 
 // CORS for Angular review UI
 builder.Services.AddCors(options =>

@@ -1,0 +1,9 @@
+# Document Parser dependencies (pre-installed in Conda env: ocr_312)
+# Do NOT reinstall or re-download PaddleOCR models; reuse local cache in ~/.paddlex/official_models.
+PyMuPDF>=1.26.0
+paddlepaddle>=3.0.0
+paddleocr>=3.3.0
+pydantic>=2.10.0
+opencv-python>=4.10.0
+Pillow>=10.0.0
+numpy>=1.26.0
