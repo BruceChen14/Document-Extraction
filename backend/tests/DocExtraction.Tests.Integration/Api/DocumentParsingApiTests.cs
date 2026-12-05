@@ -8,12 +8,12 @@ using Xunit;
 
 namespace DocExtraction.Tests.Integration.Api;
 
-public class DocumentParsingApiTests : IClassFixture<WebApplicationFactory<Program>>
+public class DocumentParsingApiTests : IClassFixture<TestWebApplicationFactory>
 {
     private readonly HttpClient _client;
     private readonly string _fixturesRoot;
 
-    public DocumentParsingApiTests(WebApplicationFactory<Program> factory)
+    public DocumentParsingApiTests(TestWebApplicationFactory factory)
     {
         _client = factory.CreateClient();
         _fixturesRoot = FindFixturesRoot();

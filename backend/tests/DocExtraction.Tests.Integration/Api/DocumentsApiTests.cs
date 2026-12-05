@@ -8,11 +8,11 @@ using Xunit;
 
 namespace DocExtraction.Tests.Integration.Api;
 
-public class DocumentsApiTests : IClassFixture<WebApplicationFactory<Program>>
+public class DocumentsApiTests : IClassFixture<TestWebApplicationFactory>
 {
     private readonly HttpClient _client;
 
-    public DocumentsApiTests(WebApplicationFactory<Program> factory)
+    public DocumentsApiTests(TestWebApplicationFactory factory)
     {
         _client = factory.CreateClient();
     }
