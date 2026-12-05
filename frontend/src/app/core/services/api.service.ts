@@ -3,9 +3,13 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import {
   ApproveReviewResponse,
+  AutoApprovalAuditSampleResponse,
   DocumentDetailResponse,
   DocumentListResponse,
   DocumentRepresentation,
+  MetricsFieldsResponse,
+  MetricsOverviewResponse,
+  MetricsQualityResponse,
   OutboxMessageDto,
   ReviewDetailResponse,
   ReviewQueueItem,
@@ -163,5 +167,61 @@ export class ApiService {
 
   retryOutboxMessage(outboxId: number): Observable<OutboxMessageDto> {
     return this.http.post<OutboxMessageDto>(`${this.baseUrl}/outbox/${outboxId}/retry`, null);
+  }
+
+  // ---- Metrics & Sampling Audit ----
+  getMetricsOverview(filters?: {
+    from?: string;
+    to?: string;
+    targetSchema?: string;
+  }): Observable<MetricsOverviewResponse> {
+    return this.http.get<MetricsOverviewResponse>(`${this.baseUrl}/metrics/overview`, {
+      params: this.buildMetricsParams(filters),
+    });
+  }
+
+  getMetricsQuality(filters?: {
+    from?: string;
+    to?: string;
+    targetSchema?: string;
+  }): Observable<MetricsQualityResponse> {
+    return this.http.get<MetricsQualityResponse>(`${this.baseUrl}/metrics/quality`, {
+      params: this.buildMetricsParams(filters),
+    });
+  }
+
+  getMetricsFields(filters?: {
+    from?: string;
+    to?: string;
+    targetSchema?: string;
+  }): Observable<MetricsFieldsResponse> {
+    return this.http.get<MetricsFieldsResponse>(`${this.baseUrl}/metrics/fields`, {
+      params: this.buildMetricsParams(filters),
+    });
+  }
+
+  getAutoApprovalAuditSample(
+    rate = 0.05,
+    limit = 20,
+    targetSchema?: string
+  ): Observable<AutoApprovalAuditSampleResponse> {
+    let params = new HttpParams().set('rate', rate.toString()).set('limit', limit.toString());
+    if (targetSchema?.trim()) params = params.set('targetSchema', targetSchema.trim());
+    return this.http.get<AutoApprovalAuditSampleResponse>(`${this.baseUrl}/metrics/audit-sample`, { params });
+  }
+
+  submitAutoApprovalAudit(
+    docId: string,
+    payload: { isCorrect: boolean; reviewer?: string; incorrectFields?: string[]; note?: string }
+  ): Observable<any> {
+    return this.http.post(`${this.baseUrl}/metrics/audit-sample/${encodeURIComponent(docId)}`, payload);
+  }
+
+  private buildMetricsParams(filters?: { from?: string; to?: string; targetSchema?: string }): HttpParams {
+    let params = new HttpParams();
+    if (filters?.from?.trim()) params = params.set('from', filters.from.trim());
+    if (filters?.to?.trim()) params = params.set('to', filters.to.trim());
+    if (filters?.targetSchema?.trim()) params = params.set('targetSchema', filters.targetSchema.trim());
+    return params;
   }
 }

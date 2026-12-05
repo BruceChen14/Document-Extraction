@@ -248,3 +248,100 @@ export interface HighlightOverlay {
   isManual: boolean;
   quote?: string;
 }
+
+export interface MetricsOverviewResponse {
+  from?: string | null;
+  to?: string | null;
+  targetSchema?: string | null;
+  ingestionCount: number;
+  parseAttemptCount: number;
+  parseSuccessCount: number;
+  parseSuccessRate?: number | null;
+  extractionAttemptCount: number;
+  extractionSuccessCount: number;
+  extractionSuccessRate?: number | null;
+  decidedDocumentCount: number;
+  autoApprovedCount: number;
+  autoApprovalCoverage?: number | null;
+  humanReviewCount: number;
+  humanReviewRate?: number | null;
+  humanApprovedCount: number;
+  pendingReviewCount: number;
+  processingFailedCount: number;
+  rejectedCount: number;
+  dispatchPendingCount: number;
+  dispatchedCount: number;
+  dispatchAttemptCount: number;
+  dispatchSuccessCount: number;
+  dispatchDeadLetterCount: number;
+  dispatchSuccessRate?: number | null;
+  statusBreakdown: Record<string, number>;
+}
+
+export interface MetricsQualityResponse {
+  from?: string | null;
+  to?: string | null;
+  targetSchema?: string | null;
+  autoApprovedTotalCount: number;
+  autoApprovalSampleAuditedCount: number;
+  autoApprovalAuditPassCount: number;
+  autoApprovalAuditFailCount: number;
+  autoApprovalPrecision?: number | null;
+  precisionWilsonLower95?: number | null;
+  precisionWilsonUpper95?: number | null;
+  minimumSampleSizeForConfidence: number;
+  precisionSampleStatus: 'INSUFFICIENT_SAMPLE' | 'SUFFICIENT';
+  precisionNote: string;
+  exactMatchEvaluatedCount: number;
+  exactMatchCount: number;
+  exactMatchRate?: number | null;
+  humanReviewedEvaluatedCount: number;
+  humanReviewedExactMatchCount: number;
+  humanReviewedExactMatchRate?: number | null;
+  exactMatchPopulationNote: string;
+  evidenceEvaluatedFieldCount: number;
+  evidenceValidFieldCount: number;
+  evidenceValidityRate?: number | null;
+}
+
+export interface FieldAccuracyMetric {
+  fieldName: string;
+  evaluatedCount: number;
+  matchedCount: number;
+  accuracyRate?: number | null;
+  validationIssueCount: number;
+  topErrorCodes: string[];
+}
+
+export interface MetricsFieldsResponse {
+  from?: string | null;
+  to?: string | null;
+  targetSchema?: string | null;
+  evaluatedDocumentCount: number;
+  fields: FieldAccuracyMetric[];
+}
+
+export interface AutoApprovalAuditCandidate {
+  docId: string;
+  originalFilename?: string | null;
+  targetSchema: string;
+  schemaVersion: string;
+  status: string;
+  modelName?: string | null;
+  promptVersion?: string | null;
+  autoApprovedAt: string;
+  isAudited: boolean;
+  auditVerdict?: 'PASS' | 'FAIL' | null;
+  auditedBy?: string | null;
+  auditedAt?: string | null;
+  auditNote?: string | null;
+}
+
+export interface AutoApprovalAuditSampleResponse {
+  requestedSampleRate: number;
+  totalAutoApprovedCount: number;
+  targetSampleCount: number;
+  auditedCount: number;
+  pendingAuditCount: number;
+  candidates: AutoApprovalAuditCandidate[];
+}

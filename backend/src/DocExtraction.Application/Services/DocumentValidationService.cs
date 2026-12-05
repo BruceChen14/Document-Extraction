@@ -82,7 +82,8 @@ public class DocumentValidationService
                 isAutoApprovable = validation.IsAutoApprovable,
                 blockingErrorCount = validation.BlockingErrorCount,
                 warningCount = validation.WarningCount,
-                errorCodes = validation.Issues.Select(i => i.ErrorCode).Distinct().ToList()
+                errorCodes = validation.Issues.Select(i => i.ErrorCode).Distinct().ToList(),
+                fieldIssues = validation.Issues.Select(i => new { fieldPath = i.FieldPath, errorCode = i.ErrorCode }).ToList()
             }),
             CreatedAt = DateTime.UtcNow
         };

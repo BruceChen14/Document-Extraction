@@ -3,6 +3,7 @@ import { ReviewQueueComponent } from './features/review-queue/review-queue.compo
 import { ReviewWorkspaceComponent } from './features/review-workspace/review-workspace.component';
 import { DocumentListComponent } from './features/document-list/document-list.component';
 import { DocumentDetailComponent } from './features/document-detail/document-detail.component';
+import { MetricsDashboardComponent } from './features/metrics-dashboard/metrics-dashboard.component';
 
 export const routes: Routes = [
   { path: '', redirectTo: 'reviews', pathMatch: 'full' },
@@ -10,5 +11,6 @@ export const routes: Routes = [
   { path: 'reviews/:docId', component: ReviewWorkspaceComponent },
   { path: 'documents', component: DocumentListComponent },
   { path: 'documents/:docId', component: DocumentDetailComponent },
+  { path: 'metrics', component: MetricsDashboardComponent },
   { path: '**', redirectTo: 'reviews' },
 ];

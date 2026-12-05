@@ -1,4 +1,5 @@
 using DocExtraction.Api.BackgroundServices;
+using DocExtraction.Api.Middleware;
 using DocExtraction.Application.DTOs;
 using DocExtraction.Application.Interfaces;
 using DocExtraction.Application.Services;
@@ -86,6 +87,10 @@ else
 builder.Services.AddScoped<OutboxDispatcherService>();
 builder.Services.AddHostedService<OutboxDispatcherBackgroundService>();
 
+// Configure Phase 7 Metrics & Auto-Approval Sampling Audit
+builder.Services.AddScoped<IMetricsRepository, MetricsRepository>();
+builder.Services.AddScoped<MetricsService>();
+
 // CORS for Angular review UI
 builder.Services.AddCors(options =>
 {
@@ -119,6 +124,7 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
+app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseCors("AllowFrontend");
 app.UseAuthorization();
 app.MapControllers();
