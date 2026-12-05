@@ -228,6 +228,18 @@ def extract_scanned_tables_from_image(
         if len(ys) < 2 or len(xs) < 2:
             continue
 
+        num_cols = len(xs) - 1
+        num_rows = len(ys) - 1
+        region_height_ratio = (ty1 - ty0) / float(max(h, 1))
+
+        # Avoid collapsing a full-page boxed shipping form (1-2 wide columns covering most of the page)
+        # into giant merged cells; keep individual OCR lines as distinct blocks instead.
+        if region_height_ratio > 0.65 and num_cols <= 2:
+            continue
+
+        if num_cols < 2 or num_rows < 2:
+            continue
+
         table_bbox_norm = normalize_bbox(tx0, ty0, tx1, ty1, w, h)
         cells: list[DetectedCell] = []
 

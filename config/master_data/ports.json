@@ -94,5 +94,17 @@
     "canonicalName": "BUSAN",
     "country": "KR",
     "aliases": ["BUSAN", "PUSAN", "BUSAN, KOREA", "KRPUS", "PUS", "釜山"]
+  },
+  {
+    "unlocode": "VNSGN",
+    "canonicalName": "HO CHI MINH",
+    "country": "VN",
+    "aliases": ["HO CHI MINH", "HOCHIMINH", "HO CHI MINH, VIETNAM", "HOCHIMINH, VIETNAM", "HOCHIMINH,VIETNAM", "HO CHI MINH CITY", "HCMC", "SAIGON", "VNSGN"]
+  },
+  {
+    "unlocode": "AUMEL",
+    "canonicalName": "MELBOURNE",
+    "country": "AU",
+    "aliases": ["MELBOURNE", "MELBOURNE, AUSTRALIA", "MELBOURNE,AUSTRALIA", "AUMEL", "MEL"]
   }
 ]

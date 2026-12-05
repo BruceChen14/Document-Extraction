@@ -76,9 +76,17 @@ public class OllamaExtractionProvider : IExtractionProvider
         {
             var messages = new List<OllamaChatMessageDto>
             {
-                new() { Role = "system", Content = request.SystemPrompt },
-                new() { Role = "user", Content = request.UserPrompt }
+                new() { Role = "system", Content = request.SystemPrompt }
             };
+
+            // Add canonical few-shot samples as distinct multi-turn chat exchanges
+            foreach (var turn in request.FewShotTurns)
+            {
+                messages.Add(new OllamaChatMessageDto { Role = "user", Content = turn.UserContent });
+                messages.Add(new OllamaChatMessageDto { Role = "assistant", Content = turn.AssistantContent });
+            }
+
+            messages.Add(new OllamaChatMessageDto { Role = "user", Content = request.UserPrompt });
 
             if (attempt > 0)
             {

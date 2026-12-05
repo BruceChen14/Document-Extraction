@@ -153,6 +153,7 @@ public class DocumentExtractionService
                 SchemaVersion = doc.SchemaVersion,
                 ModelOverride = modelOverride,
                 SystemPrompt = assembled.SystemPrompt,
+                FewShotTurns = assembled.FewShotTurns,
                 UserPrompt = assembled.UserPrompt,
                 JsonSchemaText = assembled.SchemaJson
             },

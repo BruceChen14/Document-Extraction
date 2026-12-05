@@ -107,12 +107,13 @@ def _assemble_page_blocks(
     # Create sortable layout entries (either a single text line or an entire table)
     entries: list[tuple[float, float, str, object]] = []
     for item in non_table_texts:
-        entries.append((item["bbox"][1], item["bbox"][0], "text", item))
+        sy = item.get("sort_y", item["bbox"][1] * 1000.0)
+        sx = item.get("sort_x", item["bbox"][0] * 1000.0)
+        entries.append((round(float(sy) / 14.0), float(sx), "text", item))
     for tbl in tables:
-        entries.append((tbl.bbox_norm[1], tbl.bbox_norm[0], "table", tbl))
+        entries.append((round(tbl.bbox_norm[1] * 1000.0 / 14.0), tbl.bbox_norm[0] * 1000.0, "table", tbl))
 
-    # Sort by vertical position (with slight vertical row bucketing) then horizontal
-    entries.sort(key=lambda e: (round(e[0], 3), e[1]))
+    entries.sort(key=lambda e: (e[0], e[1]))
 
     blocks: list[DocumentBlock] = []
     reading_order = 1
@@ -268,6 +269,8 @@ def parse_pdf_document(
                             ),
                             "source_method": "OCR",
                             "ocr_confidence": ln.confidence,
+                            "sort_y": ln.sort_y,
+                            "sort_x": ln.sort_x,
                         }
                     )
                 blocks = _assemble_page_blocks(page_num, text_items, tables)

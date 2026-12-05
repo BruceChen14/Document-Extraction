@@ -140,6 +140,12 @@ public class DerivedTextBuildResult
     public int ExcludedQuotedBlockCount { get; set; }
 }
 
+public class ExtractionChatTurn
+{
+    public string UserContent { get; set; } = "";
+    public string AssistantContent { get; set; } = "";
+}
+
 public class ExtractionRequest
 {
     public string DocId { get; set; } = "";
@@ -147,6 +153,7 @@ public class ExtractionRequest
     public string SchemaVersion { get; set; } = "1.0";
     public string? ModelOverride { get; set; }
     public string SystemPrompt { get; set; } = "";
+    public List<ExtractionChatTurn> FewShotTurns { get; set; } = new();
     public string UserPrompt { get; set; } = "";
     public string? JsonSchemaText { get; set; }
 }

@@ -21,7 +21,7 @@ class ParserConfig:
     force_ocr: bool = False
     ocr_det_model: str = "PP-OCRv5_server_det"
     ocr_rec_model: str = "PP-OCRv5_server_rec"
-    ocr_use_doc_orientation: bool = False
+    ocr_use_doc_orientation: bool = True
     ocr_use_doc_unwarping: bool = False
     ocr_use_textline_orientation: bool = False
     quality: QualityThresholds = field(default_factory=QualityThresholds)

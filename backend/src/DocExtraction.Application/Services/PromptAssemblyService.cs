@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using DocExtraction.Application.DTOs;
 using DocExtraction.Application.Interfaces;
 using DocExtraction.Domain.Entities;
 
@@ -8,6 +9,7 @@ namespace DocExtraction.Application.Services;
 public class AssembledPrompt
 {
     public string SystemPrompt { get; set; } = "";
+    public List<ExtractionChatTurn> FewShotTurns { get; set; } = new();
     public string UserPrompt { get; set; } = "";
     public string SchemaJson { get; set; } = "";
     public int CanonicalSampleCount { get; set; }
@@ -46,58 +48,58 @@ public class PromptAssemblyService
         var systemPrompt = _configProvider.LoadSystemPrompt(targetSchema, promptVersion);
         var schemaJson = _configProvider.LoadSchemaJson(targetSchema, schemaVersion);
 
-        var sb = new StringBuilder();
+        // Build isolated multi-turn few-shot conversation turns so local 7B/8B models
+        // never confuse EXAMPLE documents with the final TARGET_DOCUMENT.
+        var fewShotTurns = new List<ExtractionChatTurn>(canonicalSamples.Count);
+        var totalEstimatedTokens = _derivedTextBuilder.EstimateTokens(systemPrompt);
 
-        sb.AppendLine("<SCHEMA>");
-        sb.AppendLine(schemaJson.Trim());
-        sb.AppendLine("</SCHEMA>");
-        sb.AppendLine();
-
-        if (canonicalSamples.Count > 0)
+        for (int i = 0; i < canonicalSamples.Count; i++)
         {
-            sb.AppendLine("<EXAMPLES>");
-            for (int i = 0; i < canonicalSamples.Count; i++)
-            {
-                var sample = canonicalSamples[i];
-                var exampleNs = $"EXAMPLE_{i + 1:00}";
-                var isolatedText = ApplyExampleNamespace(sample.DerivedText, exampleNs);
+            var sample = canonicalSamples[i];
+            var exampleNs = $"EXAMPLE_{i + 1:00}";
+            var isolatedText = ApplyExampleNamespace(sample.DerivedText, exampleNs);
 
-                sb.AppendLine($"<EXAMPLE id=\"{exampleNs}\" name=\"{sample.SampleName}\">");
-                sb.AppendLine("<EXAMPLE_DOCUMENT>");
-                sb.AppendLine(isolatedText);
-                sb.AppendLine("</EXAMPLE_DOCUMENT>");
-                sb.AppendLine("<EXAMPLE_OUTPUT>");
-                sb.AppendLine(sample.ExpectedJson.Trim());
-                sb.AppendLine("</EXAMPLE_OUTPUT>");
-                sb.AppendLine("</EXAMPLE>");
-            }
-            sb.AppendLine("</EXAMPLES>");
-            sb.AppendLine();
+            var exampleUser =
+                $"<EXAMPLE_DOCUMENT id=\"{exampleNs}\" name=\"{sample.SampleName}\">\n" +
+                $"{isolatedText}\n" +
+                "</EXAMPLE_DOCUMENT>\n" +
+                $"Extract schema \"{targetSchema}\" version \"{schemaVersion}\" strictly from this document.";
+
+            var exampleAssistant = sample.ExpectedJson.Trim();
+
+            fewShotTurns.Add(new ExtractionChatTurn
+            {
+                UserContent = exampleUser,
+                AssistantContent = exampleAssistant
+            });
+
+            totalEstimatedTokens += _derivedTextBuilder.EstimateTokens(exampleUser) +
+                                    _derivedTextBuilder.EstimateTokens(exampleAssistant);
         }
 
+        var sb = new StringBuilder();
         sb.AppendLine("<TARGET_DOCUMENT>");
         sb.AppendLine(targetDerivedText.Trim());
         sb.AppendLine("</TARGET_DOCUMENT>");
         sb.AppendLine();
-
         sb.AppendLine("<OUTPUT_REQUIREMENTS>");
         sb.AppendLine($"1. Return ONLY a single valid JSON object matching schema \"{targetSchema}\" version \"{schemaVersion}\".");
-        sb.AppendLine("2. Extract strictly from <TARGET_DOCUMENT>. NEVER cite or copy any blockId, quote, or value from <EXAMPLES>.");
-        sb.AppendLine("3. Every PRESENT field MUST include rawValue (unconverted raw text) and at least one evidence item citing a TARGET blockId (without the TARGET: prefix) and verbatim quote.");
-        sb.AppendLine("4. If a field is absent in <TARGET_DOCUMENT>, set status to \"NOT_FOUND\", rawValue to null, and evidence to [].");
+        sb.AppendLine("2. Extract STRICTLY from <TARGET_DOCUMENT> above. NEVER copy ANY company name, booking number, port, container number, quote, or blockId from previous example turns.");
+        sb.AppendLine("3. Every PRESENT field MUST include rawValue (exact text from <TARGET_DOCUMENT>, no unit or UN/LOCODE conversion) and evidence with the exact TARGET blockId (without the TARGET: prefix) and a verbatim quote from that block.");
+        sb.AppendLine("4. If a field is NOT present in <TARGET_DOCUMENT>, set status to \"NOT_FOUND\", rawValue to null, and evidence to [].");
         sb.AppendLine("</OUTPUT_REQUIREMENTS>");
 
         var userPrompt = sb.ToString();
-        var estimatedTokens = _derivedTextBuilder.EstimateTokens(systemPrompt) +
-                              _derivedTextBuilder.EstimateTokens(userPrompt);
+        totalEstimatedTokens += _derivedTextBuilder.EstimateTokens(userPrompt);
 
         return new AssembledPrompt
         {
             SystemPrompt = systemPrompt,
+            FewShotTurns = fewShotTurns,
             UserPrompt = userPrompt,
             SchemaJson = schemaJson,
             CanonicalSampleCount = canonicalSamples.Count,
-            EstimatedTotalTokens = estimatedTokens
+            EstimatedTotalTokens = totalEstimatedTokens
         };
     }
 
