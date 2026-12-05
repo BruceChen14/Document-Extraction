@@ -6,6 +6,8 @@ public interface IFileStorageService
     string GetFullPath(string relativePath);
     string PrepareRepresentationPath(string docId);
     string PrepareAttachmentsDirectory(string docId);
+    Task<string> SaveDerivedTextAsync(string docId, string derivedText, CancellationToken cancellationToken = default);
+    Task<string> ReadAllTextAsync(string relativePath, CancellationToken cancellationToken = default);
     Stream OpenRead(string relativePath);
     bool Exists(string relativePath);
 }

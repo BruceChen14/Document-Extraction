@@ -94,6 +94,22 @@ public class LocalFileStorageService : IFileStorageService
         return attDir;
     }
 
+    public async Task<string> SaveDerivedTextAsync(string docId, string derivedText, CancellationToken cancellationToken = default)
+    {
+        var safeDocId = SanitizeFilename(docId);
+        var derivedDir = Path.Combine(_storageRoot, "derived");
+        Directory.CreateDirectory(derivedDir);
+        var fullPath = Path.Combine(derivedDir, $"{safeDocId}.derived.txt");
+        await File.WriteAllTextAsync(fullPath, derivedText, System.Text.Encoding.UTF8, cancellationToken);
+        return Path.GetRelativePath(_storageRoot, fullPath).Replace('\\', '/');
+    }
+
+    public async Task<string> ReadAllTextAsync(string relativePath, CancellationToken cancellationToken = default)
+    {
+        var fullPath = GetFullPath(relativePath);
+        return await File.ReadAllTextAsync(fullPath, System.Text.Encoding.UTF8, cancellationToken);
+    }
+
     public Stream OpenRead(string relativePath)
     {
         var fullPath = GetFullPath(relativePath);

@@ -25,6 +25,7 @@ public static class DocumentStateMachine
         [DocumentStatus.EXTRACTING] = new()
         {
             DocumentStatus.EXTRACTED,
+            DocumentStatus.PENDING_REVIEW,
             DocumentStatus.PROCESSING_FAILED
         },
         [DocumentStatus.EXTRACTED] = new()

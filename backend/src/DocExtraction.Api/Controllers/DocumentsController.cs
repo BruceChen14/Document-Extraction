@@ -19,6 +19,7 @@ public class DocumentsController : ControllerBase
 {
     private readonly DocumentIngestionService _ingestionService;
     private readonly DocumentParsingService _parsingService;
+    private readonly DocumentExtractionService _extractionService;
     private readonly IDocumentRepository _documentRepository;
     private readonly IFileStorageService _fileStorageService;
     private readonly ILogger<DocumentsController> _logger;
@@ -26,12 +27,14 @@ public class DocumentsController : ControllerBase
     public DocumentsController(
         DocumentIngestionService ingestionService,
         DocumentParsingService parsingService,
+        DocumentExtractionService extractionService,
         IDocumentRepository documentRepository,
         IFileStorageService fileStorageService,
         ILogger<DocumentsController> logger)
     {
         _ingestionService = ingestionService;
         _parsingService = parsingService;
+        _extractionService = extractionService;
         _documentRepository = documentRepository;
         _fileStorageService = fileStorageService;
         _logger = logger;
@@ -239,14 +242,75 @@ public class DocumentsController : ControllerBase
         }
     }
 
+    [HttpPost("{docId}/extract")]
+    [ProducesResponseType(typeof(ExtractDocumentApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> ExtractDocument(
+        string docId,
+        [FromQuery] string? model = null,
+        [FromQuery] bool useFewShot = true,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var result = await _extractionService.ExtractDocumentAsync(docId, model, useFewShot, cancellationToken);
+            return Ok(result);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { error = ex.Message });
+        }
+        catch (DocExtraction.Domain.Exceptions.InvalidStateTransitionException ex)
+        {
+            return Conflict(new { error = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(new { error = ex.Message });
+        }
+    }
+
+    [HttpGet("{docId}/derived-text")]
+    public async Task<IActionResult> GetDerivedText(string docId, CancellationToken cancellationToken = default)
+    {
+        var doc = await _documentRepository.GetByIdAsync(docId, includeDetails: false, cancellationToken);
+        if (doc == null)
+        {
+            return NotFound(new { error = $"Document with ID '{docId}' not found." });
+        }
+
+        if (string.IsNullOrWhiteSpace(doc.DerivedTextPath) || !_fileStorageService.Exists(doc.DerivedTextPath))
+        {
+            return NotFound(new { error = $"DerivedText has not been generated for '{docId}'." });
+        }
+
+        var text = await _fileStorageService.ReadAllTextAsync(doc.DerivedTextPath, cancellationToken);
+        return Content(text, "text/plain; charset=utf-8");
+    }
+
     [HttpPost("{docId}/retry")]
-    [ProducesResponseType(typeof(ParseDocumentApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> RetryDocument(string docId, CancellationToken cancellationToken = default)
     {
         try
         {
+            var doc = await _documentRepository.GetByIdAsync(docId, includeDetails: false, cancellationToken);
+            if (doc == null)
+            {
+                return NotFound(new { error = $"Document '{docId}' not found." });
+            }
+
+            if (doc.Status == DocumentStatus.PROCESSING_FAILED &&
+                string.Equals(doc.ErrorStage, "EXTRACTION", StringComparison.OrdinalIgnoreCase) &&
+                !string.IsNullOrWhiteSpace(doc.DocReprPath))
+            {
+                var retryResult = await _extractionService.ExtractDocumentAsync(docId, cancellationToken: cancellationToken);
+                return Ok(retryResult);
+            }
+
             var result = await _parsingService.RetryFailedDocumentAsync(docId, cancellationToken);
             return Ok(result);
         }

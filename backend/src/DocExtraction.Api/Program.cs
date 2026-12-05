@@ -1,5 +1,8 @@
+using DocExtraction.Application.DTOs;
 using DocExtraction.Application.Interfaces;
 using DocExtraction.Application.Services;
+using DocExtraction.Infrastructure.Config;
+using DocExtraction.Infrastructure.Llm;
 using DocExtraction.Infrastructure.Parser;
 using DocExtraction.Infrastructure.Persistence;
 using DocExtraction.Infrastructure.Persistence.Repositories;
@@ -28,9 +31,25 @@ builder.Services.AddSingleton<IFileStorageService>(new LocalFileStorageService(s
 
 // Configure Repositories and Application Services
 builder.Services.AddScoped<IDocumentRepository, DocumentRepository>();
+builder.Services.AddScoped<ICanonicalSampleRepository, CanonicalSampleRepository>();
 builder.Services.AddScoped<DocumentIngestionService>();
 builder.Services.AddScoped<IDocumentParserClient, PythonDocumentParserClient>();
 builder.Services.AddScoped<DocumentParsingService>();
+
+// Configure Phase 3 Extraction Services
+var extractionOptions = new ExtractionOptions();
+builder.Configuration.GetSection("Extraction").Bind(extractionOptions);
+builder.Services.AddSingleton(extractionOptions);
+builder.Services.AddSingleton<IExtractionConfigProvider, FileExtractionConfigProvider>();
+builder.Services.AddSingleton<IDerivedTextBuilder, DerivedTextBuilder>();
+builder.Services.AddSingleton<PromptAssemblyService>();
+
+var llmTimeoutSec = builder.Configuration.GetValue<int?>("LLM:TimeoutSeconds") ?? 120;
+builder.Services.AddHttpClient<IExtractionProvider, OllamaExtractionProvider>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(llmTimeoutSec + 15);
+});
+builder.Services.AddScoped<DocumentExtractionService>();
 
 // CORS for Angular review UI
 builder.Services.AddCors(options =>
@@ -46,11 +65,16 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
-// Auto-initialize SQLite database on startup
+// Auto-initialize SQLite database and seed Canonical Samples on startup
 using (var scope = app.Services.CreateScope())
 {
     var dbContext = scope.ServiceProvider.GetRequiredService<DocEngineDbContext>();
     await DbInitializer.InitializeAsync(dbContext);
+
+    var sampleRepo = scope.ServiceProvider.GetRequiredService<ICanonicalSampleRepository>();
+    var configProvider = scope.ServiceProvider.GetRequiredService<IExtractionConfigProvider>();
+    var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+    await CanonicalSampleSeeder.SeedAsync(sampleRepo, configProvider, logger);
 }
 
 // Configure HTTP request pipeline

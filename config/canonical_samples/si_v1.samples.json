@@ -1,0 +1,232 @@
+[
+  {
+    "targetSchema": "SI_V1",
+    "schemaVersion": "1.0",
+    "sourceType": "PDF_NATIVE",
+    "sampleName": "SI_V1_Standard_Table_MultiContainer",
+    "displayOrder": 1,
+    "isActive": true,
+    "derivedText": "[P1_B01] SHIPPING INSTRUCTION\n[P1_B02] BOOKING NO: EGLV90012345\n[P1_B03] SHIPPER: SUNRISE ELECTRONICS CO., LTD\n[P1_B04] CONSIGNEE: GLOBAL IMPORTS LLC\n[P1_B05] NOTIFY PARTY: SAME AS CONSIGNEE\n[P1_B06] PORT OF LOADING: KEELUNG\n[P1_B07] PORT OF DISCHARGE: LONG BEACH\n[P1_B08] TOTAL GROSS WEIGHT: 31200 KGS\n\n=== TABLE P1_T1 ===\nRow 1:\n[P1_T1_R1_C1] CONTAINER NO. | [P1_T1_R1_C2] TYPE | [P1_T1_R1_C3] GROSS WEIGHT\nRow 2:\n[P1_T1_R2_C1] EGHU1112223 | [P1_T1_R2_C2] 40HQ | [P1_T1_R2_C3] 19200 KGS\nRow 3:\n[P1_T1_R3_C1] EMCU4445556 | [P1_T1_R3_C2] 20GP | [P1_T1_R3_C3] 12000 KGS",
+    "expectedJson": {
+      "schema": "SI_V1",
+      "schemaVersion": "1.0",
+      "bookingNo": {
+        "rawValue": "EGLV90012345",
+        "status": "PRESENT",
+        "evidence": [{ "blockId": "P1_B02", "quote": "BOOKING NO: EGLV90012345" }]
+      },
+      "shipper": {
+        "rawValue": "SUNRISE ELECTRONICS CO., LTD",
+        "status": "PRESENT",
+        "evidence": [{ "blockId": "P1_B03", "quote": "SHIPPER: SUNRISE ELECTRONICS CO., LTD" }]
+      },
+      "consignee": {
+        "rawValue": "GLOBAL IMPORTS LLC",
+        "status": "PRESENT",
+        "evidence": [{ "blockId": "P1_B04", "quote": "CONSIGNEE: GLOBAL IMPORTS LLC" }]
+      },
+      "notifyParty": {
+        "rawValue": "SAME AS CONSIGNEE",
+        "status": "PRESENT",
+        "evidence": [{ "blockId": "P1_B05", "quote": "NOTIFY PARTY: SAME AS CONSIGNEE" }]
+      },
+      "portOfLoading": {
+        "rawValue": "KEELUNG",
+        "status": "PRESENT",
+        "evidence": [{ "blockId": "P1_B06", "quote": "PORT OF LOADING: KEELUNG" }]
+      },
+      "portOfDischarge": {
+        "rawValue": "LONG BEACH",
+        "status": "PRESENT",
+        "evidence": [{ "blockId": "P1_B07", "quote": "PORT OF DISCHARGE: LONG BEACH" }]
+      },
+      "totalGrossWeight": {
+        "rawValue": "31200 KGS",
+        "status": "PRESENT",
+        "evidence": [{ "blockId": "P1_B08", "quote": "TOTAL GROSS WEIGHT: 31200 KGS" }]
+      },
+      "containers": {
+        "status": "PRESENT",
+        "items": [
+          {
+            "containerNo": {
+              "rawValue": "EGHU1112223",
+              "status": "PRESENT",
+              "evidence": [{ "blockId": "P1_T1_R2_C1", "quote": "EGHU1112223" }]
+            },
+            "isoType": {
+              "rawValue": "40HQ",
+              "status": "PRESENT",
+              "evidence": [{ "blockId": "P1_T1_R2_C2", "quote": "40HQ" }]
+            },
+            "grossWeight": {
+              "rawValue": "19200 KGS",
+              "status": "PRESENT",
+              "evidence": [{ "blockId": "P1_T1_R2_C3", "quote": "19200 KGS" }]
+            }
+          },
+          {
+            "containerNo": {
+              "rawValue": "EMCU4445556",
+              "status": "PRESENT",
+              "evidence": [{ "blockId": "P1_T1_R3_C1", "quote": "EMCU4445556" }]
+            },
+            "isoType": {
+              "rawValue": "20GP",
+              "status": "PRESENT",
+              "evidence": [{ "blockId": "P1_T1_R3_C2", "quote": "20GP" }]
+            },
+            "grossWeight": {
+              "rawValue": "12000 KGS",
+              "status": "PRESENT",
+              "evidence": [{ "blockId": "P1_T1_R3_C3", "quote": "12000 KGS" }]
+            }
+          }
+        ],
+        "evidence": [{ "blockId": "P1_T1_R1_C1", "quote": "CONTAINER NO." }]
+      }
+    }
+  },
+  {
+    "targetSchema": "SI_V1",
+    "schemaVersion": "1.0",
+    "sourceType": null,
+    "sampleName": "SI_V1_Paragraph_MissingOptionalFields",
+    "displayOrder": 2,
+    "isActive": true,
+    "derivedText": "[P1_B01] BKG REF: COSU77665544\n[P1_B02] EXPORTER: DELTA MACHINERY INC.\n[P1_B03] CONSIGNEE: NORDIC DISTRIBUTION AB\n[P1_B04] POL: TAICHUNG\n[P1_B05] POD: ROTTERDAM\n[P1_B06] EQUIPMENT: CBHU3344556 (40HC) WT 16400 KG",
+    "expectedJson": {
+      "schema": "SI_V1",
+      "schemaVersion": "1.0",
+      "bookingNo": {
+        "rawValue": "COSU77665544",
+        "status": "PRESENT",
+        "evidence": [{ "blockId": "P1_B01", "quote": "BKG REF: COSU77665544" }]
+      },
+      "shipper": {
+        "rawValue": "DELTA MACHINERY INC.",
+        "status": "PRESENT",
+        "evidence": [{ "blockId": "P1_B02", "quote": "EXPORTER: DELTA MACHINERY INC." }]
+      },
+      "consignee": {
+        "rawValue": "NORDIC DISTRIBUTION AB",
+        "status": "PRESENT",
+        "evidence": [{ "blockId": "P1_B03", "quote": "CONSIGNEE: NORDIC DISTRIBUTION AB" }]
+      },
+      "notifyParty": {
+        "rawValue": null,
+        "status": "NOT_FOUND",
+        "evidence": []
+      },
+      "portOfLoading": {
+        "rawValue": "TAICHUNG",
+        "status": "PRESENT",
+        "evidence": [{ "blockId": "P1_B04", "quote": "POL: TAICHUNG" }]
+      },
+      "portOfDischarge": {
+        "rawValue": "ROTTERDAM",
+        "status": "PRESENT",
+        "evidence": [{ "blockId": "P1_B05", "quote": "POD: ROTTERDAM" }]
+      },
+      "totalGrossWeight": {
+        "rawValue": null,
+        "status": "NOT_FOUND",
+        "evidence": []
+      },
+      "containers": {
+        "status": "PRESENT",
+        "items": [
+          {
+            "containerNo": {
+              "rawValue": "CBHU3344556",
+              "status": "PRESENT",
+              "evidence": [{ "blockId": "P1_B06", "quote": "EQUIPMENT: CBHU3344556 (40HC) WT 16400 KG" }]
+            },
+            "isoType": {
+              "rawValue": "40HC",
+              "status": "PRESENT",
+              "evidence": [{ "blockId": "P1_B06", "quote": "EQUIPMENT: CBHU3344556 (40HC) WT 16400 KG" }]
+            },
+            "grossWeight": {
+              "rawValue": "16400 KG",
+              "status": "PRESENT",
+              "evidence": [{ "blockId": "P1_B06", "quote": "EQUIPMENT: CBHU3344556 (40HC) WT 16400 KG" }]
+            }
+          }
+        ],
+        "evidence": [{ "blockId": "P1_B06", "quote": "EQUIPMENT: CBHU3344556 (40HC) WT 16400 KG" }]
+      }
+    }
+  },
+  {
+    "targetSchema": "SI_V1",
+    "schemaVersion": "1.0",
+    "sourceType": "EMAIL",
+    "sampleName": "SI_V1_Email_HtmlTable",
+    "displayOrder": 3,
+    "isActive": true,
+    "derivedText": "[E_BODY_B001] BOOKING NO: ONEY11223344\n[E_BODY_B002] SHIPPER: PACIFIC TEXTILE CO.\n[E_BODY_B003] CONSIGNEE: ATLANTIC APPAREL CORP.\n[E_BODY_B004] LOADING PORT: KAOHSIUNG\n[E_BODY_B005] DISCHARGE PORT: NEW YORK\n\n=== TABLE E_BODY_T1 ===\nRow 1:\n[E_BODY_T1_R1_C1] CONTAINER | [E_BODY_T1_R1_C2] SIZE | [E_BODY_T1_R1_C3] WEIGHT\nRow 2:\n[E_BODY_T1_R2_C1] ONEI9988776 | [E_BODY_T1_R2_C2] 40GP | [E_BODY_T1_R2_C3] 15000 KGS",
+    "expectedJson": {
+      "schema": "SI_V1",
+      "schemaVersion": "1.0",
+      "bookingNo": {
+        "rawValue": "ONEY11223344",
+        "status": "PRESENT",
+        "evidence": [{ "blockId": "E_BODY_B001", "quote": "BOOKING NO: ONEY11223344" }]
+      },
+      "shipper": {
+        "rawValue": "PACIFIC TEXTILE CO.",
+        "status": "PRESENT",
+        "evidence": [{ "blockId": "E_BODY_B002", "quote": "SHIPPER: PACIFIC TEXTILE CO." }]
+      },
+      "consignee": {
+        "rawValue": "ATLANTIC APPAREL CORP.",
+        "status": "PRESENT",
+        "evidence": [{ "blockId": "E_BODY_B003", "quote": "CONSIGNEE: ATLANTIC APPAREL CORP." }]
+      },
+      "notifyParty": {
+        "rawValue": null,
+        "status": "NOT_FOUND",
+        "evidence": []
+      },
+      "portOfLoading": {
+        "rawValue": "KAOHSIUNG",
+        "status": "PRESENT",
+        "evidence": [{ "blockId": "E_BODY_B004", "quote": "LOADING PORT: KAOHSIUNG" }]
+      },
+      "portOfDischarge": {
+        "rawValue": "NEW YORK",
+        "status": "PRESENT",
+        "evidence": [{ "blockId": "E_BODY_B005", "quote": "DISCHARGE PORT: NEW YORK" }]
+      },
+      "totalGrossWeight": {
+        "rawValue": null,
+        "status": "NOT_FOUND",
+        "evidence": []
+      },
+      "containers": {
+        "status": "PRESENT",
+        "items": [
+          {
+            "containerNo": {
+              "rawValue": "ONEI9988776",
+              "status": "PRESENT",
+              "evidence": [{ "blockId": "E_BODY_T1_R2_C1", "quote": "ONEI9988776" }]
+            },
+            "isoType": {
+              "rawValue": "40GP",
+              "status": "PRESENT",
+              "evidence": [{ "blockId": "E_BODY_T1_R2_C2", "quote": "40GP" }]
+            },
+            "grossWeight": {
+              "rawValue": "15000 KGS",
+              "status": "PRESENT",
+              "evidence": [{ "blockId": "E_BODY_T1_R2_C3", "quote": "15000 KGS" }]
+            }
+          }
+        ],
+        "evidence": [{ "blockId": "E_BODY_T1_R1_C1", "quote": "CONTAINER" }]
+      }
+    }
+  }
+]

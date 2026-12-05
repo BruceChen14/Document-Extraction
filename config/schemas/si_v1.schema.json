@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SI_V1 Extraction Draft Contract",
+  "description": "Shipping Instruction (SI) V1 evidence-based raw extraction output contract. LLM outputs rawValue only; normalization is performed deterministically by C#.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "schemaVersion",
+    "bookingNo",
+    "shipper",
+    "consignee",
+    "notifyParty",
+    "portOfLoading",
+    "portOfDischarge",
+    "totalGrossWeight",
+    "containers"
+  ],
+  "$defs": {
+    "evidenceItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["blockId", "quote"],
+      "properties": {
+        "blockId": {
+          "type": "string",
+          "description": "Exact TARGET block ID from <TARGET_DOCUMENT> without the TARGET: prefix, e.g. P1_B01, P1_T1_R2_C1, E_BODY_B001."
+        },
+        "quote": {
+          "type": "string",
+          "description": "Verbatim substring quoted from the referenced TARGET block text."
+        }
+      }
+    },
+    "extractionField": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rawValue", "status", "evidence"],
+      "properties": {
+        "rawValue": {
+          "type": ["string", "null"],
+          "description": "Exact raw text value extracted from the document without unit or code conversion. Must be null when status is NOT_FOUND, UNREADABLE, or AMBIGUOUS."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PRESENT", "NOT_FOUND", "UNREADABLE", "AMBIGUOUS"]
+        },
+        "evidence": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/evidenceItem" }
+        }
+      }
+    },
+    "containerItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["containerNo", "isoType", "grossWeight"],
+      "properties": {
+        "containerNo": { "$ref": "#/$defs/extractionField" },
+        "isoType": { "$ref": "#/$defs/extractionField" },
+        "grossWeight": { "$ref": "#/$defs/extractionField" }
+      }
+    }
+  },
+  "properties": {
+    "schema": {
+      "type": "string",
+      "enum": ["SI_V1"]
+    },
+    "schemaVersion": {
+      "type": "string",
+      "enum": ["1.0"]
+    },
+    "bookingNo": {
+      "$ref": "#/$defs/extractionField",
+      "description": "Carrier booking reference number."
+    },
+    "shipper": {
+      "$ref": "#/$defs/extractionField",
+      "description": "Shipper company name (and address if on the same field)."
+    },
+    "consignee": {
+      "$ref": "#/$defs/extractionField",
+      "description": "Consignee party name."
+    },
+    "notifyParty": {
+      "$ref": "#/$defs/extractionField",
+      "description": "Notify party if explicitly provided; otherwise NOT_FOUND."
+    },
+    "portOfLoading": {
+      "$ref": "#/$defs/extractionField",
+      "description": "Raw port of loading name as written in the document (do NOT convert to UN/LOCODE)."
+    },
+    "portOfDischarge": {
+      "$ref": "#/$defs/extractionField",
+      "description": "Raw port of discharge name as written in the document (do NOT convert to UN/LOCODE)."
+    },
+    "totalGrossWeight": {
+      "$ref": "#/$defs/extractionField",
+      "description": "Raw total gross weight with unit if explicitly stated; otherwise NOT_FOUND. Do NOT sum container weights yourself."
+    },
+    "containers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "items", "evidence"],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["PRESENT", "NOT_FOUND", "UNREADABLE", "AMBIGUOUS"]
+        },
+        "items": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/containerItem" }
+        },
+        "evidence": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/evidenceItem" }
+        }
+      }
+    }
+  }
+}
