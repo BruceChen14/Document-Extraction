@@ -1,0 +1,42 @@
+[
+  {
+    "isoCode": "22G1",
+    "description": "20ft General Purpose Dry Container",
+    "aliases": ["20GP", "20'GP", "20DC", "20'DC", "20DV", "20FT", "22G1"]
+  },
+  {
+    "isoCode": "42G1",
+    "description": "40ft General Purpose Dry Container",
+    "aliases": ["40GP", "40'GP", "40DC", "40'DC", "40DV", "40FT", "42G1"]
+  },
+  {
+    "isoCode": "45G1",
+    "description": "40ft High Cube Dry Container",
+    "aliases": ["40HQ", "40'HQ", "40HC", "40'HC", "40 HIGH CUBE", "45G1"]
+  },
+  {
+    "isoCode": "L5G1",
+    "description": "45ft High Cube Dry Container",
+    "aliases": ["45HQ", "45'HQ", "45HC", "45'HC", "L5G1"]
+  },
+  {
+    "isoCode": "22R1",
+    "description": "20ft Reefer Container",
+    "aliases": ["20RF", "20'RF", "20REEFER", "22R1"]
+  },
+  {
+    "isoCode": "45R1",
+    "description": "40ft High Cube Reefer Container",
+    "aliases": ["40RH", "40'RH", "40HRF", "40HQRF", "45R1"]
+  },
+  {
+    "isoCode": "22U1",
+    "description": "20ft Open Top Container",
+    "aliases": ["20OT", "20'OT", "22U1"]
+  },
+  {
+    "isoCode": "42U1",
+    "description": "40ft Open Top Container",
+    "aliases": ["40OT", "40'OT", "42U1"]
+  }
+]

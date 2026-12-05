@@ -41,10 +41,23 @@ public class FileExtractionConfigProvider : IExtractionConfigProvider
         return File.ReadAllText(defaultPath);
     }
 
+    public string? LoadValidationRulesJson(string targetSchema)
+    {
+        var fileName = $"{targetSchema.Trim().ToLowerInvariant()}.rules.json";
+        var path = Path.Combine(_configRoot, "schemas", fileName);
+        return File.Exists(path) ? File.ReadAllText(path) : null;
+    }
+
     public string? ResolveCanonicalSamplesSeedPath(string targetSchema)
     {
         var fileName = $"{targetSchema.Trim().ToLowerInvariant()}.samples.json";
         var path = Path.Combine(_configRoot, "canonical_samples", fileName);
+        return File.Exists(path) ? path : null;
+    }
+
+    public string? ResolveMasterDataPath(string fileName)
+    {
+        var path = Path.Combine(_configRoot, "master_data", fileName);
         return File.Exists(path) ? path : null;
     }
 

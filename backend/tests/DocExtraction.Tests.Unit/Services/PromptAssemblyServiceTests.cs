@@ -11,7 +11,9 @@ public class PromptAssemblyServiceTests
     {
         public string LoadSchemaJson(string targetSchema, string schemaVersion) => "{\"type\":\"object\"}";
         public string LoadSystemPrompt(string targetSchema, string promptVersion) => "SYSTEM PROMPT RULES";
+        public string? LoadValidationRulesJson(string targetSchema) => null;
         public string? ResolveCanonicalSamplesSeedPath(string targetSchema) => null;
+        public string? ResolveMasterDataPath(string fileName) => null;
     }
 
     [Fact]

@@ -51,6 +51,11 @@ builder.Services.AddHttpClient<IExtractionProvider, OllamaExtractionProvider>(cl
 });
 builder.Services.AddScoped<DocumentExtractionService>();
 
+// Configure Phase 4 Deterministic Validation Gate
+builder.Services.AddSingleton<IMasterDataService, FileMasterDataService>();
+builder.Services.AddSingleton<IDeterministicValidator, DeterministicValidator>();
+builder.Services.AddScoped<DocumentValidationService>();
+
 // CORS for Angular review UI
 builder.Services.AddCors(options =>
 {

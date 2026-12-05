@@ -1,0 +1,98 @@
+[
+  {
+    "unlocode": "TWKHH",
+    "canonicalName": "KAOHSIUNG",
+    "country": "TW",
+    "aliases": ["KAOHSIUNG", "KAOHSIUNG, TAIWAN", "KAOHSIUNG PORT", "TWKHH", "KHH", "高雄", "高雄港"]
+  },
+  {
+    "unlocode": "TWKEL",
+    "canonicalName": "KEELUNG",
+    "country": "TW",
+    "aliases": ["KEELUNG", "KEELUNG, TAIWAN", "CHILUNG", "TWKEL", "KEL", "基隆", "基隆港"]
+  },
+  {
+    "unlocode": "TWTXG",
+    "canonicalName": "TAICHUNG",
+    "country": "TW",
+    "aliases": ["TAICHUNG", "TAICHUNG, TAIWAN", "TWTXG", "TXG", "台中", "台中港"]
+  },
+  {
+    "unlocode": "TWTPE",
+    "canonicalName": "TAIPEI",
+    "country": "TW",
+    "aliases": ["TAIPEI", "PORT OF TAIPEI", "TWTPE", "台北港"]
+  },
+  {
+    "unlocode": "USLAX",
+    "canonicalName": "LOS ANGELES",
+    "country": "US",
+    "aliases": ["LOS ANGELES", "LOS ANGELES, CA", "LOS ANGELES, USA", "LA", "USLAX", "LAX", "洛杉磯"]
+  },
+  {
+    "unlocode": "USLGB",
+    "canonicalName": "LONG BEACH",
+    "country": "US",
+    "aliases": ["LONG BEACH", "LONG BEACH, CA", "LONG BEACH, USA", "USLGB", "LGB", "長灘"]
+  },
+  {
+    "unlocode": "USNYC",
+    "canonicalName": "NEW YORK",
+    "country": "US",
+    "aliases": ["NEW YORK", "NEW YORK, NY", "NEW YORK/NEW JERSEY", "USNYC", "NYC", "紐約"]
+  },
+  {
+    "unlocode": "USOAK",
+    "canonicalName": "OAKLAND",
+    "country": "US",
+    "aliases": ["OAKLAND", "OAKLAND, CA", "USOAK"]
+  },
+  {
+    "unlocode": "USSEA",
+    "canonicalName": "SEATTLE",
+    "country": "US",
+    "aliases": ["SEATTLE", "SEATTLE, WA", "USSEA"]
+  },
+  {
+    "unlocode": "NLRTM",
+    "canonicalName": "ROTTERDAM",
+    "country": "NL",
+    "aliases": ["ROTTERDAM", "ROTTERDAM, NETHERLANDS", "NLRTM", "RTM", "鹿特丹"]
+  },
+  {
+    "unlocode": "DEHAM",
+    "canonicalName": "HAMBURG",
+    "country": "DE",
+    "aliases": ["HAMBURG", "HAMBURG, GERMANY", "DEHAM", "漢堡"]
+  },
+  {
+    "unlocode": "SGSIN",
+    "canonicalName": "SINGAPORE",
+    "country": "SG",
+    "aliases": ["SINGAPORE", "SGSIN", "SIN", "新加坡"]
+  },
+  {
+    "unlocode": "HKHKG",
+    "canonicalName": "HONG KONG",
+    "country": "HK",
+    "aliases": ["HONG KONG", "HONGKONG", "HKHKG", "HKG", "香港"]
+  },
+  {
+    "unlocode": "CNSHA",
+    "canonicalName": "SHANGHAI",
+    "country": "CN",
+    "aliases": ["SHANGHAI", "SHANGHAI, CHINA", "CNSHA", "SHA", "上海"]
+  },
+  {
+    "unlocode": "JPTYO",
+    "canonicalName": "TOKYO",
+    "country": "JP",
+    "aliases": ["TOKYO", "TOKYO, JAPAN", "JPTYO", "TYO", "東京"]
+  },
+  {
+    "unlocode": "KRPUS",
+    "canonicalName": "BUSAN",
+    "country": "KR",
+    "aliases": ["BUSAN", "PUSAN", "BUSAN, KOREA", "KRPUS", "PUS", "釜山"]
+  }
+]

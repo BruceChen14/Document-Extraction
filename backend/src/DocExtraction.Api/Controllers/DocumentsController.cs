@@ -20,6 +20,7 @@ public class DocumentsController : ControllerBase
     private readonly DocumentIngestionService _ingestionService;
     private readonly DocumentParsingService _parsingService;
     private readonly DocumentExtractionService _extractionService;
+    private readonly DocumentValidationService _validationService;
     private readonly IDocumentRepository _documentRepository;
     private readonly IFileStorageService _fileStorageService;
     private readonly ILogger<DocumentsController> _logger;
@@ -28,6 +29,7 @@ public class DocumentsController : ControllerBase
         DocumentIngestionService ingestionService,
         DocumentParsingService parsingService,
         DocumentExtractionService extractionService,
+        DocumentValidationService validationService,
         IDocumentRepository documentRepository,
         IFileStorageService fileStorageService,
         ILogger<DocumentsController> logger)
@@ -35,6 +37,7 @@ public class DocumentsController : ControllerBase
         _ingestionService = ingestionService;
         _parsingService = parsingService;
         _extractionService = extractionService;
+        _validationService = validationService;
         _documentRepository = documentRepository;
         _fileStorageService = fileStorageService;
         _logger = logger;
@@ -264,6 +267,27 @@ public class DocumentsController : ControllerBase
         catch (DocExtraction.Domain.Exceptions.InvalidStateTransitionException ex)
         {
             return Conflict(new { error = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(new { error = ex.Message });
+        }
+    }
+
+    [HttpPost("{docId}/validate")]
+    [ProducesResponseType(typeof(ValidateDocumentApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> ValidateDocument(string docId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var result = await _validationService.ValidateDocumentAsync(docId, cancellationToken);
+            return Ok(result);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { error = ex.Message });
         }
         catch (InvalidOperationException ex)
         {
