@@ -70,9 +70,9 @@
           <strong>⚠ {{ blockingErrors().length }} Blocking Error(s)</strong>
           <span>Must be resolved before approval. Click an error to jump:</span>
           <div class="error-jump-list">
-            @for (err of blockingErrors(); track err.fieldPath + err.errorCode) {
-              <button class="error-jump-chip" (click)="selectField(err.fieldPath)">
-                ⚠ {{ err.fieldPath }} ({{ err.errorCode }})
+            @for (err of blockingErrors(); track err.fieldPath + err.errorCode + err.message) {
+              <button class="error-jump-chip" (click)="selectField(err.fieldPath)" [title]="err.message">
+                ⚠ {{ err.fieldPath }} ({{ err.errorCode }}): {{ err.message }}
               </button>
             }
           </div>

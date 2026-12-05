@@ -129,7 +129,9 @@ public class DeterministicValidator : IDeterministicValidator
                 });
             }
 
-            if (!string.Equals(actualVer, expectedSchemaVersion, StringComparison.Ordinal))
+            static string NormalizeVersion(string? v) => v?.Trim() == "1" ? "1.0" : (v?.Trim() ?? "");
+
+            if (!string.Equals(NormalizeVersion(actualVer), NormalizeVersion(expectedSchemaVersion), StringComparison.Ordinal))
             {
                 result.Issues.Add(new ValidationIssue
                 {

@@ -31,7 +31,12 @@ public class DocumentIngestionService
             throw new NotSupportedException($"Target schema '{request.TargetSchema}' is not supported in V1. Supported schemas: SI_V1.");
         }
 
-        var schemaVersion = string.IsNullOrWhiteSpace(request.SchemaVersion) ? "1.0" : request.SchemaVersion.Trim();
+        var rawVer = string.IsNullOrWhiteSpace(request.SchemaVersion) ? "1.0" : request.SchemaVersion.Trim();
+        var schemaVersion = rawVer == "1" ? "1.0" : rawVer;
+        if (schemaVersion != "1.0")
+        {
+            throw new NotSupportedException($"Schema version '{request.SchemaVersion}' is not supported for '{normalizedSchema}' in V1. Supported versions: 1.0.");
+        }
 
         // 1. Save file to storage and calculate SHA-256
         var (relativePath, _, sha256) = await _fileStorageService.SaveRawFileAsync(request.FileStream, request.FileName, cancellationToken);
