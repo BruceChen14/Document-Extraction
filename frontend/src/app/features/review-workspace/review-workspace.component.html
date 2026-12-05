@@ -1,0 +1,330 @@
+@if (loading()) {
+  <div class="loading-banner">Loading review workspace...</div>
+} @else if (detail(); as doc) {
+  <div class="workspace-header card">
+    <div class="header-left">
+      <a routerLink="/reviews" class="btn btn-sm">← Queue</a>
+      <div>
+        <div class="title-row">
+          <strong class="mono">{{ doc.docId }}</strong>
+          <span class="badge badge-status-{{ doc.status }}">{{ doc.status }}</span>
+          <span class="meta-chip">{{ doc.sourceType }}</span>
+          <span class="meta-chip">{{ doc.targetSchema }} v{{ doc.schemaVersion }}</span>
+        </div>
+        <div class="sub-row">
+          File: <strong>{{ doc.originalFilename || '—' }}</strong>
+          @if (doc.modelName) {
+            <span> · Model: <span class="mono">{{ doc.modelName }}</span></span>
+          }
+          @if (doc.promptVersion) {
+            <span> · Prompt: <span class="mono">{{ doc.promptVersion }}</span></span>
+          }
+        </div>
+      </div>
+    </div>
+
+    <div class="header-right">
+      <label class="reviewer-input">
+        Reviewer:
+        <input type="text" [ngModel]="reviewer()" (ngModelChange)="reviewer.set($event)" [disabled]="isReadOnly()" />
+      </label>
+      <a class="btn btn-sm" [routerLink]="['/documents', doc.docId]">Full Details</a>
+    </div>
+  </div>
+
+  @if (toastMessage(); as toast) {
+    <div class="toast-bar" [class.toast-success]="toast.type === 'success'" [class.toast-error]="toast.type === 'error'">
+      {{ toast.text }}
+    </div>
+  }
+
+  <div class="split-workspace">
+    <!-- LEFT PANE: Original PDF / Email Viewer -->
+    <section class="left-pane">
+      @if (isEmail()) {
+        <app-email-viewer
+          [email]="doc.representation?.email ?? null"
+          [attachments]="doc.attachments"
+          [highlightedBlockIds]="highlightedEmailBlockIds()"
+          [manualSelectFieldPath]="manualSelectFieldPath()"
+          (manualTextSelected)="onManualEmailTextSelected($event)"
+        ></app-email-viewer>
+      } @else {
+        <app-pdf-viewer
+          [pdfUrl]="pdfSourceUrl()"
+          [overlays]="overlays()"
+          [activeFieldPath]="activeFieldPath()"
+          [targetPage]="targetPdfPage()"
+          [manualSelectFieldPath]="manualSelectFieldPath()"
+          (overlayClicked)="selectField($event)"
+          (manualBboxSelected)="onManualPdfBboxSelected($event)"
+        ></app-pdf-viewer>
+      }
+    </section>
+
+    <!-- RIGHT PANE: Schema-Driven SI_V1 Review Form -->
+    <section class="right-pane card">
+      <!-- Validation Summary Bar -->
+      <div class="validation-summary" [class.has-blocking]="blockingErrors().length > 0" [class.clean]="blockingErrors().length === 0">
+        @if (blockingErrors().length > 0) {
+          <strong>⚠ {{ blockingErrors().length }} Blocking Error(s)</strong>
+          <span>Must be resolved before approval. Click an error to jump:</span>
+          <div class="error-jump-list">
+            @for (err of blockingErrors(); track err.fieldPath + err.errorCode) {
+              <button class="error-jump-chip" (click)="selectField(err.fieldPath)">
+                ⚠ {{ err.fieldPath }} ({{ err.errorCode }})
+              </button>
+            }
+          </div>
+        } @else {
+          <strong>✓ Zero Blocking Errors</strong>
+          <span>Ready to approve (backend will re-validate on submit).</span>
+        }
+      </div>
+
+      @if (working(); as form) {
+        <div class="form-scroll">
+          <h3 class="section-heading">SI_V1 Header Fields</h3>
+
+          @for (spec of scalarSpecs; track spec.key) {
+            @let field = form[spec.key];
+            @let fieldErrs = getFieldIssues(spec.key);
+            <div
+              class="field-card"
+              [class.active]="activeFieldPath() === spec.key"
+              [class.has-error]="fieldErrs.length > 0"
+              (click)="selectField(spec.key)"
+            >
+              <div class="field-top">
+                <div class="field-label">
+                  <span>{{ spec.label }}</span>
+                  @if (spec.required) { <span class="req-star">*</span> }
+                </div>
+                <div class="field-badges">
+                  <span class="badge" [class.badge-manual]="field.origin === 'MANUAL'" [class.badge-model]="field.origin !== 'MANUAL'">
+                    {{ field.origin || 'MODEL' }}
+                  </span>
+                  <span class="status-pill">{{ field.status }}</span>
+                  @if (!isReadOnly()) {
+                    <button
+                      type="button"
+                      class="btn btn-sm"
+                      [class.btn-primary]="manualSelectFieldPath() === spec.key"
+                      (click)="toggleManualEvidence(spec.key); $event.stopPropagation()"
+                      title="Capture Manual Evidence from document"
+                    >
+                      {{ manualSelectFieldPath() === spec.key ? 'Cancel Pick' : '✋ Evidence' }}
+                    </button>
+                  }
+                </div>
+              </div>
+
+              <input
+                type="text"
+                class="field-input"
+                [ngModel]="field.rawValue ?? ''"
+                (ngModelChange)="onFieldValueChanged(field, $event)"
+                [disabled]="isReadOnly()"
+                placeholder="(NOT_FOUND)"
+              />
+
+              @if (getNormalizedScalar(spec.key); as normVal) {
+                <div class="normalized-hint">Normalized: <strong>{{ normVal }}</strong></div>
+              }
+
+              @if (field.evidence.length > 0) {
+                <div class="evidence-list">
+                  @for (ev of field.evidence; track $index) {
+                    <div class="evidence-chip">
+                      <span class="mono ev-id">{{ ev.blockId || ('Page ' + ev.page + ' Manual') }}</span>
+                      <span class="ev-quote">"{{ ev.quote }}"</span>
+                    </div>
+                  }
+                </div>
+              }
+
+              @for (err of fieldErrs; track err.errorCode + err.message) {
+                <div class="inline-error">
+                  <strong>⚠ {{ err.errorCode }}:</strong> {{ err.message }}
+                </div>
+              }
+            </div>
+          }
+
+          <!-- Containers Array Section -->
+          <div class="containers-header">
+            <h3 class="section-heading">Containers ({{ form.containers.items.length }})</h3>
+            @if (!isReadOnly()) {
+              <button type="button" class="btn btn-sm btn-primary" (click)="addContainer()">+ Add Container</button>
+            }
+          </div>
+
+          @for (item of form.containers.items; track $index) {
+            @let cIdx = $index;
+            @let normC = getNormalizedContainer(cIdx);
+            <div class="container-card">
+              <div class="container-card-header">
+                <strong>Container #{{ cIdx + 1 }}</strong>
+                @if (!isReadOnly()) {
+                  <button type="button" class="btn btn-sm btn-danger" (click)="removeContainer(cIdx)">Delete</button>
+                }
+              </div>
+
+              <div class="container-grid">
+                <!-- Container No -->
+                @let cNoPath = 'containers.items[' + cIdx + '].containerNo';
+                @let cNoErrs = getFieldIssues(cNoPath);
+                <div
+                  class="sub-field"
+                  [class.active]="activeFieldPath() === cNoPath"
+                  [class.has-error]="cNoErrs.length > 0"
+                  (click)="selectField(cNoPath)"
+                >
+                  <div class="sub-field-top">
+                    <label>Container No. *</label>
+                    @if (!isReadOnly()) {
+                      <button type="button" class="btn btn-sm" (click)="toggleManualEvidence(cNoPath); $event.stopPropagation()">✋</button>
+                    }
+                  </div>
+                  <input
+                    type="text"
+                    class="field-input mono"
+                    [ngModel]="item.containerNo.rawValue ?? ''"
+                    (ngModelChange)="onFieldValueChanged(item.containerNo, $event)"
+                    [disabled]="isReadOnly()"
+                  />
+                  @for (err of cNoErrs; track err.errorCode + err.message) {
+                    <div class="inline-error">⚠ {{ err.errorCode }}: {{ err.message }}</div>
+                  }
+                </div>
+
+                <!-- ISO Type -->
+                @let isoPath = 'containers.items[' + cIdx + '].isoType';
+                @let isoErrs = getFieldIssues(isoPath);
+                <div
+                  class="sub-field"
+                  [class.active]="activeFieldPath() === isoPath"
+                  [class.has-error]="isoErrs.length > 0"
+                  (click)="selectField(isoPath)"
+                >
+                  <div class="sub-field-top">
+                    <label>Type</label>
+                    @if (!isReadOnly()) {
+                      <button type="button" class="btn btn-sm" (click)="toggleManualEvidence(isoPath); $event.stopPropagation()">✋</button>
+                    }
+                  </div>
+                  <input
+                    type="text"
+                    class="field-input"
+                    [ngModel]="item.isoType.rawValue ?? ''"
+                    (ngModelChange)="onFieldValueChanged(item.isoType, $event)"
+                    [disabled]="isReadOnly()"
+                  />
+                  @if (normC?.isoType) {
+                    <div class="normalized-hint">ISO: <strong>{{ normC?.isoType }}</strong></div>
+                  }
+                  @for (err of isoErrs; track err.errorCode + err.message) {
+                    <div class="inline-error">⚠ {{ err.errorCode }}: {{ err.message }}</div>
+                  }
+                </div>
+
+                <!-- Gross Weight -->
+                @let wtPath = 'containers.items[' + cIdx + '].grossWeight';
+                @let wtErrs = getFieldIssues(wtPath);
+                <div
+                  class="sub-field"
+                  [class.active]="activeFieldPath() === wtPath"
+                  [class.has-error]="wtErrs.length > 0"
+                  (click)="selectField(wtPath)"
+                >
+                  <div class="sub-field-top">
+                    <label>Gross Weight</label>
+                    @if (!isReadOnly()) {
+                      <button type="button" class="btn btn-sm" (click)="toggleManualEvidence(wtPath); $event.stopPropagation()">✋</button>
+                    }
+                  </div>
+                  <input
+                    type="text"
+                    class="field-input"
+                    [ngModel]="item.grossWeight.rawValue ?? ''"
+                    (ngModelChange)="onFieldValueChanged(item.grossWeight, $event)"
+                    [disabled]="isReadOnly()"
+                  />
+                  @if (normC?.grossWeightKg != null) {
+                    <div class="normalized-hint"><strong>{{ normC?.grossWeightKg }} kg</strong></div>
+                  }
+                  @for (err of wtErrs; track err.errorCode + err.message) {
+                    <div class="inline-error">⚠ {{ err.errorCode }}: {{ err.message }}</div>
+                  }
+                </div>
+              </div>
+            </div>
+          }
+
+          <!-- Warning Acknowledgements -->
+          @if (distinctWarningCodes().length > 0 && !isReadOnly()) {
+            <div class="warnings-box">
+              <strong>Warnings Requiring Acknowledgement:</strong>
+              @for (code of distinctWarningCodes(); track code) {
+                <label class="warn-check">
+                  <input
+                    type="checkbox"
+                    [checked]="!!ackWarnings()[code]"
+                    (change)="toggleWarningAck(code, $any($event.target).checked)"
+                  />
+                  I confirm warning <span class="mono">{{ code }}</span>
+                </label>
+              }
+            </div>
+          }
+        </div>
+
+        <!-- Sticky Action Footer -->
+        @if (!isReadOnly()) {
+          <div class="workspace-footer">
+            <input
+              type="text"
+              class="note-input"
+              placeholder="Review note (optional for approve)"
+              [ngModel]="reviewNote()"
+              (ngModelChange)="reviewNote.set($event)"
+            />
+            <div class="footer-buttons">
+              <button type="button" class="btn" (click)="saveDraft()" [disabled]="saving()">
+                💾 Save Draft &amp; Re-validate
+              </button>
+              <button type="button" class="btn btn-danger" (click)="showRejectDialog.set(true)" [disabled]="saving()">
+                ✕ Reject
+              </button>
+              <button type="button" class="btn btn-success" (click)="approve()" [disabled]="saving()">
+                ✓ Approve Final
+              </button>
+            </div>
+          </div>
+        }
+      }
+    </section>
+  </div>
+
+  @if (showRejectDialog()) {
+    <div class="modal-backdrop">
+      <div class="modal-box card">
+        <h3>Reject Document {{ doc.docId }}</h3>
+        <p>Please enter a mandatory rejection reason (recorded in review audit):</p>
+        <textarea
+          rows="3"
+          class="field-input"
+          [ngModel]="rejectReason()"
+          (ngModelChange)="rejectReason.set($event)"
+          placeholder="e.g., Document illegible, requested clean copy from shipper"
+        ></textarea>
+        <div class="modal-actions">
+          <button class="btn" (click)="showRejectDialog.set(false)">Cancel</button>
+          <button class="btn btn-danger" (click)="submitReject()" [disabled]="!rejectReason().trim() || saving()">
+            Confirm Reject
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+}

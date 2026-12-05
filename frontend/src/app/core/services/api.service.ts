@@ -1,0 +1,144 @@
+import { Injectable, inject } from '@angular/core';
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Observable } from 'rxjs';
+import {
+  ApproveReviewResponse,
+  DocumentDetailResponse,
+  DocumentListResponse,
+  DocumentRepresentation,
+  ReviewDetailResponse,
+  ReviewQueueItem,
+  SaveReviewDraftResponse,
+  SiV1DraftExtraction,
+} from '../models/document.model';
+
+@Injectable({ providedIn: 'root' })
+export class ApiService {
+  private readonly http = inject(HttpClient);
+  private readonly baseUrl = '/api';
+
+  getHealth(): Observable<{ status: string; database: string; timestamp: string }> {
+    return this.http.get<{ status: string; database: string; timestamp: string }>(
+      `${this.baseUrl}/health`
+    );
+  }
+
+  // ---- Documents ----
+  listDocuments(filters?: {
+    status?: string;
+    sourceType?: string;
+    targetSchema?: string;
+    page?: number;
+    pageSize?: number;
+  }): Observable<DocumentListResponse> {
+    let params = new HttpParams();
+    if (filters?.status) params = params.set('status', filters.status);
+    if (filters?.sourceType) params = params.set('sourceType', filters.sourceType);
+    if (filters?.targetSchema) params = params.set('targetSchema', filters.targetSchema);
+    if (filters?.page) params = params.set('page', filters.page.toString());
+    if (filters?.pageSize) params = params.set('pageSize', filters.pageSize.toString());
+    return this.http.get<DocumentListResponse>(`${this.baseUrl}/documents`, { params });
+  }
+
+  getDocument(docId: string): Observable<DocumentDetailResponse> {
+    return this.http.get<DocumentDetailResponse>(`${this.baseUrl}/documents/${encodeURIComponent(docId)}`);
+  }
+
+  getRepresentation(docId: string): Observable<DocumentRepresentation> {
+    return this.http.get<DocumentRepresentation>(
+      `${this.baseUrl}/documents/${encodeURIComponent(docId)}/representation`
+    );
+  }
+
+  getDerivedText(docId: string): Observable<string> {
+    return this.http.get(`${this.baseUrl}/documents/${encodeURIComponent(docId)}/derived-text`, {
+      responseType: 'text',
+    });
+  }
+
+  getSourceUrl(docId: string): string {
+    return `${this.baseUrl}/documents/${encodeURIComponent(docId)}/source`;
+  }
+
+  uploadDocument(
+    file: File,
+    targetSchema = 'SI_V1',
+    schemaVersion = '1.0',
+    idempotencyKey?: string
+  ): Observable<{ docId: string; status: string; isDuplicate: boolean }> {
+    const form = new FormData();
+    form.append('File', file);
+    form.append('TargetSchema', targetSchema);
+    form.append('SchemaVersion', schemaVersion);
+    const headers: Record<string, string> = {};
+    if (idempotencyKey?.trim()) {
+      headers['Idempotency-Key'] = idempotencyKey.trim();
+    }
+    return this.http.post<{ docId: string; status: string; isDuplicate: boolean }>(
+      `${this.baseUrl}/documents/upload`,
+      form,
+      { headers }
+    );
+  }
+
+  parseDocument(docId: string): Observable<any> {
+    return this.http.post(`${this.baseUrl}/documents/${encodeURIComponent(docId)}/parse`, null);
+  }
+
+  extractDocument(docId: string, model?: string, useFewShot = true): Observable<any> {
+    let params = new HttpParams().set('useFewShot', String(useFewShot));
+    if (model) params = params.set('model', model);
+    return this.http.post(`${this.baseUrl}/documents/${encodeURIComponent(docId)}/extract`, null, {
+      params,
+    });
+  }
+
+  validateDocument(docId: string): Observable<any> {
+    return this.http.post(`${this.baseUrl}/documents/${encodeURIComponent(docId)}/validate`, null);
+  }
+
+  retryDocument(docId: string): Observable<any> {
+    return this.http.post(`${this.baseUrl}/documents/${encodeURIComponent(docId)}/retry`, null);
+  }
+
+  // ---- Reviews ----
+  getReviewQueue(): Observable<ReviewQueueItem[]> {
+    return this.http.get<ReviewQueueItem[]>(`${this.baseUrl}/reviews`);
+  }
+
+  getReviewDetail(docId: string): Observable<ReviewDetailResponse> {
+    return this.http.get<ReviewDetailResponse>(`${this.baseUrl}/reviews/${encodeURIComponent(docId)}`);
+  }
+
+  saveReviewDraft(
+    docId: string,
+    workingExtraction: SiV1DraftExtraction,
+    reviewer: string,
+    note?: string
+  ): Observable<SaveReviewDraftResponse> {
+    return this.http.put<SaveReviewDraftResponse>(
+      `${this.baseUrl}/reviews/${encodeURIComponent(docId)}/draft`,
+      { workingExtraction, reviewer, note }
+    );
+  }
+
+  approveReview(
+    docId: string,
+    finalExtraction: SiV1DraftExtraction,
+    reviewer: string,
+    acknowledgedWarnings: string[],
+    reviewNote?: string
+  ): Observable<ApproveReviewResponse> {
+    return this.http.post<ApproveReviewResponse>(
+      `${this.baseUrl}/reviews/${encodeURIComponent(docId)}/approve`,
+      { finalExtraction, reviewer, acknowledgedWarnings, reviewNote }
+    );
+  }
+
+  rejectReview(docId: string, reason: string, reviewer: string): Observable<any> {
+    return this.http.post(`${this.baseUrl}/reviews/${encodeURIComponent(docId)}/reject`, {
+      reason,
+      reviewer,
+    });
+  }
+}

@@ -1,0 +1,79 @@
+<div class="pdf-viewer-shell">
+  <div class="pdf-toolbar">
+    <div class="toolbar-group">
+      <button class="btn btn-sm" (click)="prevPage()" [disabled]="currentPage() <= 1">◀ Prev</button>
+      <span class="page-indicator">Page {{ currentPage() }} / {{ totalPages() || '?' }}</span>
+      <button class="btn btn-sm" (click)="nextPage()" [disabled]="currentPage() >= totalPages()">Next ▶</button>
+    </div>
+
+    <div class="toolbar-group">
+      <button class="btn btn-sm" (click)="setZoom(zoom() - 0.15)">−</button>
+      <span class="zoom-label">{{ (zoom() * 100) | number:'1.0-0' }}%</span>
+      <button class="btn btn-sm" (click)="setZoom(zoom() + 0.15)">+</button>
+    </div>
+
+    @if (manualSelectFieldPath) {
+      <div class="manual-mode-banner">
+        ✋ Drag on PDF to capture Manual Evidence for <strong>{{ manualSelectFieldPath }}</strong>
+      </div>
+    }
+  </div>
+
+  <div #scrollContainer class="pdf-scroll-area">
+    @if (loading()) {
+      <div class="pdf-status">Loading PDF via PDF.js...</div>
+    }
+    @if (loadError()) {
+      <div class="pdf-error">⚠ {{ loadError() }}</div>
+    }
+
+    <div
+      class="pdf-stage"
+      [style.width.px]="canvasWidth()"
+      [style.height.px]="canvasHeight()"
+      [class.manual-cursor]="!!manualSelectFieldPath"
+    >
+      <canvas #pdfCanvas class="pdf-canvas"></canvas>
+
+      <div
+        #overlayLayer
+        class="overlay-layer"
+        (mousedown)="onPointerDown($event)"
+        (mousemove)="onPointerMove($event)"
+        (mouseup)="onPointerUp()"
+      >
+        @for (ov of currentPageOverlays; track ov.fieldPath + '-' + ov.bbox.join(',')) {
+          <div
+            class="evidence-box"
+            [class.active]="ov.isActive"
+            [class.has-error]="ov.hasError"
+            [class.manual]="ov.isManual"
+            [style.left.%]="ov.bbox[0] * 100"
+            [style.top.%]="ov.bbox[1] * 100"
+            [style.width.%]="minPercent(ov.bbox[2] - ov.bbox[0])"
+            [style.height.%]="minPercent(ov.bbox[3] - ov.bbox[1])"
+            [title]="ov.label + (ov.quote ? ': ' + ov.quote : '')"
+            (click)="overlayClicked.emit(ov.fieldPath); $event.stopPropagation()"
+          >
+            @if (ov.isActive || ov.hasError) {
+              <span class="overlay-tag">
+                @if (ov.hasError) { ⚠ } @else if (ov.isManual) { ✋ } @else { 🎯 }
+                {{ ov.label }}
+              </span>
+            }
+          </div>
+        }
+
+        @if (dragRect(); as dr) {
+          <div
+            class="manual-drag-box"
+            [style.left.px]="dr.left"
+            [style.top.px]="dr.top"
+            [style.width.px]="dr.width"
+            [style.height.px]="dr.height"
+          ></div>
+        }
+      </div>
+    </div>
+  </div>
+</div>

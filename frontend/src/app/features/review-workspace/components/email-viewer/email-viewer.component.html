@@ -1,0 +1,124 @@
+<div class="email-viewer-shell">
+  @if (email) {
+    <div class="email-headers">
+      <div><strong>Subject:</strong> {{ email.headers.subject || '(No Subject)' }}</div>
+      <div class="meta-row">
+        <span><strong>From:</strong> {{ email.headers.from_address || '—' }}</span>
+        <span><strong>Date:</strong> {{ email.headers.sent_date || '—' }}</span>
+      </div>
+      @if (email.headers.to_addresses.length) {
+        <div class="meta-row"><strong>To:</strong> {{ email.headers.to_addresses.join(', ') }}</div>
+      }
+    </div>
+
+    <div class="email-tabs">
+      <button class="tab-btn" [class.active]="activeTab() === 'structured'" (click)="activeTab.set('structured')">
+        Latest Body &amp; Tables
+      </button>
+      @if (email.sanitized_html) {
+        <button class="tab-btn" [class.active]="activeTab() === 'html'" (click)="activeTab.set('html')">
+          Sanitized HTML
+        </button>
+      }
+      <button class="tab-btn" [class.active]="activeTab() === 'quoted'" (click)="activeTab.set('quoted')">
+        Quoted History ({{ quotedBlocks.length }})
+      </button>
+      <button class="tab-btn" [class.active]="activeTab() === 'attachments'" (click)="activeTab.set('attachments')">
+        Attachments ({{ attachments.length }})
+      </button>
+    </div>
+
+    @if (manualSelectFieldPath) {
+      <div class="manual-email-bar">
+        <span>✋ Select text or click a block to attach Manual Evidence for <strong>{{ manualSelectFieldPath }}</strong></span>
+        <button class="btn btn-sm btn-primary" (click)="captureWindowSelection()">Use Highlighted Text</button>
+      </div>
+    }
+
+    <div class="email-content">
+      @if (activeTab() === 'structured') {
+        <div class="blocks-list">
+          @for (blk of latestTextBlocks; track blk.block_id) {
+            <div
+              [id]="'email-block-' + blk.block_id"
+              class="email-block"
+              [class.highlighted]="isHighlighted(blk.block_id)"
+              [class.clickable]="!!manualSelectFieldPath"
+              (click)="selectBlockAsManual(blk)"
+            >
+              <span class="block-id-chip mono">{{ blk.block_id }}</span>
+              <span class="block-text">{{ blk.text }}</span>
+            </div>
+          }
+        </div>
+
+        @for (tbl of latestTables; track tbl.tableId) {
+          <div class="email-table-wrap">
+            <div class="table-title mono">Table {{ tbl.tableId }}</div>
+            <table class="email-table">
+              @for (row of tbl.rows; track $index) {
+                <tr>
+                  @for (cell of row; track cell.block_id) {
+                    <td
+                      [id]="'email-block-' + cell.block_id"
+                      [attr.rowspan]="cell.rowspan || 1"
+                      [attr.colspan]="cell.colspan || 1"
+                      [class.highlighted]="isHighlighted(cell.block_id)"
+                      [class.clickable]="!!manualSelectFieldPath"
+                      (click)="selectBlockAsManual(cell)"
+                    >
+                      <div class="cell-id mono">{{ cell.block_id }}</div>
+                      <div>{{ cell.text }}</div>
+                    </td>
+                  }
+                </tr>
+              }
+            </table>
+          </div>
+        }
+      }
+
+      @if (activeTab() === 'html') {
+        <div class="sanitized-html-box" [innerHTML]="email.sanitized_html"></div>
+      }
+
+      @if (activeTab() === 'quoted') {
+        @if (quotedBlocks.length === 0) {
+          <div class="empty-note">No quoted history detected in this email.</div>
+        } @else {
+          @for (qb of quotedBlocks; track qb.block_id) {
+            <div class="email-block quoted-block">
+              <span class="block-id-chip mono">{{ qb.block_id }}</span>
+              <span>{{ qb.text }}</span>
+            </div>
+          }
+        }
+      }
+
+      @if (activeTab() === 'attachments') {
+        @if (attachments.length === 0) {
+          <div class="empty-note">No linked child attachment documents.</div>
+        } @else {
+          <div class="attachment-list">
+            @for (att of attachments; track att.docId) {
+              <div class="attachment-item">
+                <div>
+                  <strong>{{ att.originalFilename || att.docId }}</strong>
+                  <span class="badge badge-status-{{ att.status }}">{{ att.status }}</span>
+                </div>
+                <div class="att-actions">
+                  <a class="btn btn-sm" [routerLink]="['/documents', att.docId]">Details</a>
+                  @if (att.status === 'PENDING_REVIEW') {
+                    <a class="btn btn-sm btn-primary" [routerLink]="['/reviews', att.docId]">Open Review</a>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        }
+      }
+    </div>
+  } @else {
+    <div class="empty-note">Email representation is unavailable.</div>
+  }
+</div>

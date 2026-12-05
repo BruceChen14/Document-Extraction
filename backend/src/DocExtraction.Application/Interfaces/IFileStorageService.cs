@@ -7,6 +7,8 @@ public interface IFileStorageService
     string PrepareRepresentationPath(string docId);
     string PrepareAttachmentsDirectory(string docId);
     Task<string> SaveDerivedTextAsync(string docId, string derivedText, CancellationToken cancellationToken = default);
+    Task<string> SaveReviewDraftAsync(string docId, string workingDraftJson, CancellationToken cancellationToken = default);
+    Task<string?> ReadReviewDraftAsync(string docId, CancellationToken cancellationToken = default);
     Task<string> ReadAllTextAsync(string relativePath, CancellationToken cancellationToken = default);
     Stream OpenRead(string relativePath);
     bool Exists(string relativePath);

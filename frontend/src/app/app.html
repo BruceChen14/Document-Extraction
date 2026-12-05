@@ -1,0 +1,30 @@
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <span class="brand-logo">DE</span>
+      <div>
+        <div class="brand-title">DocExtraction V1</div>
+        <div class="brand-sub">Evidence-Based Human Review Console</div>
+      </div>
+    </div>
+
+    <nav class="nav-links">
+      <a routerLink="/reviews" routerLinkActive="active">Review Queue</a>
+      <a routerLink="/documents" routerLinkActive="active">Documents</a>
+    </nav>
+
+    <div class="health-pill" [class.ok]="apiHealthy() === true" [class.bad]="apiHealthy() === false">
+      @if (apiHealthy() === true) {
+        ● API Healthy
+      } @else if (apiHealthy() === false) {
+        ● API Offline
+      } @else {
+        ● Checking API...
+      }
+    </div>
+  </div>
+</header>
+
+<main class="page-shell">
+  <router-outlet></router-outlet>
+</main>

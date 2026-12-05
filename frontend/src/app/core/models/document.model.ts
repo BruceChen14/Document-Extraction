@@ -1,0 +1,237 @@
+export type ExtractionFieldStatus = 'PRESENT' | 'NOT_FOUND' | 'UNREADABLE' | 'AMBIGUOUS';
+
+export interface EvidenceItem {
+  blockId?: string | null;
+  quote?: string | null;
+  page?: number | null;
+  bbox?: number[] | null;
+}
+
+export interface ExtractionField {
+  rawValue: string | null;
+  status: ExtractionFieldStatus;
+  origin?: 'MODEL' | 'MANUAL';
+  evidence: EvidenceItem[];
+}
+
+export interface ContainerDraftItem {
+  containerNo: ExtractionField;
+  isoType: ExtractionField;
+  grossWeight: ExtractionField;
+}
+
+export interface SiV1DraftExtraction {
+  schema: string;
+  schemaVersion: string;
+  bookingNo: ExtractionField;
+  shipper: ExtractionField;
+  consignee: ExtractionField;
+  notifyParty: ExtractionField;
+  portOfLoading: ExtractionField;
+  portOfDischarge: ExtractionField;
+  totalGrossWeight: ExtractionField;
+  containers: {
+    status: ExtractionFieldStatus;
+    items: ContainerDraftItem[];
+    evidence: EvidenceItem[];
+  };
+}
+
+export interface ValidationIssue {
+  errorCode: string;
+  severity: 'BLOCKING_ERROR' | 'WARNING' | 'INFO';
+  fieldPath: string;
+  message: string;
+  rawValue?: string | null;
+}
+
+export interface DocumentBlock {
+  block_id: string;
+  type: 'text' | 'table_cell' | 'header' | 'image_caption';
+  text: string;
+  reading_order: number;
+  bbox?: number[] | null;
+  polygon?: number[][] | null;
+  source_method: string;
+  ocr_confidence?: number | null;
+  table_id?: string | null;
+  row?: number | null;
+  col?: number | null;
+  rowspan?: number | null;
+  colspan?: number | null;
+  dom_path?: string | null;
+  section?: 'LATEST_BODY' | 'QUOTED_HISTORY' | null;
+}
+
+export interface PageRepresentation {
+  page_num: number;
+  width_points: number;
+  height_points: number;
+  rotation: number;
+  coordinate_system: string;
+  source_method: string;
+  blocks: DocumentBlock[];
+}
+
+export interface EmailHeaders {
+  subject?: string | null;
+  from_address?: string | null;
+  to_addresses: string[];
+  cc_addresses: string[];
+  sent_date?: string | null;
+  message_id?: string | null;
+}
+
+export interface EmailRepresentation {
+  headers: EmailHeaders;
+  latest_body_text: string;
+  quoted_history_text: string;
+  sanitized_html?: string | null;
+  blocks: DocumentBlock[];
+}
+
+export interface DocumentRepresentation {
+  representation_version: string;
+  doc_id: string;
+  source_type: string;
+  target_schema: string;
+  schema_version: string;
+  pages: PageRepresentation[];
+  email?: EmailRepresentation | null;
+  warnings?: string[];
+}
+
+export interface DocumentSummary {
+  docId: string;
+  parentDocId?: string | null;
+  idempotencyKey: string;
+  sourceType: string;
+  targetSchema: string;
+  schemaVersion: string;
+  originalFilename?: string | null;
+  sha256?: string | null;
+  status: string;
+  processingError?: string | null;
+  errorStage?: string | null;
+  receivedAt: string;
+  parsedAt?: string | null;
+  extractedAt?: string | null;
+  autoApprovedAt?: string | null;
+  humanApprovedAt?: string | null;
+  dispatchedAt?: string | null;
+}
+
+export interface DocumentListResponse {
+  total: number;
+  page: number;
+  pageSize: number;
+  items: DocumentSummary[];
+}
+
+export interface DocumentEventDto {
+  eventId: number;
+  eventType: string;
+  fromStatus?: string | null;
+  toStatus?: string | null;
+  detailsJson?: string | null;
+  createdAt: string;
+}
+
+export interface ReviewAuditDto {
+  auditId: number;
+  reviewer?: string | null;
+  action: string;
+  fieldPath?: string | null;
+  oldValueJson?: string | null;
+  newValueJson?: string | null;
+  evidenceJson?: string | null;
+  note?: string | null;
+  createdAt: string;
+}
+
+export interface DocumentDetailResponse extends DocumentSummary {
+  modelName?: string | null;
+  promptVersion?: string | null;
+  draftJson?: string | null;
+  finalJson?: string | null;
+  validationErrors?: string | null;
+  events: DocumentEventDto[];
+  reviewAudits: ReviewAuditDto[];
+}
+
+export interface ReviewQueueItem {
+  docId: string;
+  parentDocId?: string | null;
+  sourceType: string;
+  targetSchema: string;
+  schemaVersion: string;
+  originalFilename?: string | null;
+  status: string;
+  modelName?: string | null;
+  promptVersion?: string | null;
+  blockingErrorCount: number;
+  warningCount: number;
+  errorSummary: string[];
+  receivedAt: string;
+  updatedAt: string;
+}
+
+export interface ChildDocumentLink {
+  docId: string;
+  originalFilename?: string | null;
+  sourceType: string;
+  status: string;
+}
+
+export interface ReviewDetailResponse {
+  docId: string;
+  parentDocId?: string | null;
+  sourceType: string;
+  targetSchema: string;
+  schemaVersion: string;
+  originalFilename?: string | null;
+  status: string;
+  modelName?: string | null;
+  promptVersion?: string | null;
+  receivedAt: string;
+  representation?: DocumentRepresentation | null;
+  draftExtraction?: SiV1DraftExtraction | null;
+  workingExtraction?: SiV1DraftExtraction | null;
+  normalizedPreview?: any;
+  finalExtraction?: any;
+  validationIssues: ValidationIssue[];
+  reviewAudits: ReviewAuditDto[];
+  attachments: ChildDocumentLink[];
+}
+
+export interface SaveReviewDraftResponse {
+  docId: string;
+  status: string;
+  blockingErrorCount: number;
+  warningCount: number;
+  issues: ValidationIssue[];
+  normalizedPreview?: any;
+  savedAt: string;
+}
+
+export interface ApproveReviewResponse {
+  approved: boolean;
+  docId: string;
+  status: string;
+  blockingErrorCount: number;
+  warningCount: number;
+  issues: ValidationIssue[];
+  finalJson?: string | null;
+  auditRecordsCreated: number;
+}
+
+export interface HighlightOverlay {
+  fieldPath: string;
+  label: string;
+  page: number;
+  bbox: [number, number, number, number];
+  isActive: boolean;
+  hasError: boolean;
+  isManual: boolean;
+  quote?: string;
+}

@@ -56,12 +56,15 @@ builder.Services.AddSingleton<IMasterDataService, FileMasterDataService>();
 builder.Services.AddSingleton<IDeterministicValidator, DeterministicValidator>();
 builder.Services.AddScoped<DocumentValidationService>();
 
+// Configure Phase 5 Human Review Service
+builder.Services.AddScoped<DocumentReviewService>();
+
 // CORS for Angular review UI
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", policy =>
     {
-        policy.WithOrigins("http://localhost:4200")
+        policy.WithOrigins("http://localhost:4200", "http://127.0.0.1:4200")
             .AllowAnyHeader()
             .AllowAnyMethod()
             .AllowCredentials();

@@ -1,0 +1,150 @@
+.pdf-viewer-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: #1e293b;
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.pdf-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #0f172a;
+  color: #e2e8f0;
+  border-bottom: 1px solid #334155;
+}
+
+.toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.page-indicator,
+.zoom-label {
+  font-size: 12px;
+  min-width: 72px;
+  text-align: center;
+}
+
+.manual-mode-banner {
+  width: 100%;
+  padding: 6px 10px;
+  background: #4c1d95;
+  color: #f5f3ff;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.pdf-scroll-area {
+  flex: 1;
+  overflow: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.pdf-status {
+  color: #cbd5e1;
+  padding: 20px;
+}
+
+.pdf-error {
+  background: #fee2e2;
+  color: #991b1b;
+  padding: 10px 14px;
+  border-radius: 6px;
+  margin-bottom: 12px;
+}
+
+.pdf-stage {
+  position: relative;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  user-select: none;
+}
+
+.pdf-stage.manual-cursor {
+  cursor: crosshair;
+}
+
+.pdf-canvas {
+  display: block;
+}
+
+.overlay-layer {
+  position: absolute;
+  inset: 0;
+}
+
+.evidence-box {
+  position: absolute;
+  border: 1.5px solid rgba(37, 99, 235, 0.45);
+  background: rgba(37, 99, 235, 0.08);
+  border-radius: 2px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.evidence-box:hover {
+  background: rgba(37, 99, 235, 0.18);
+}
+
+.evidence-box.active {
+  border: 2.5px solid #2563eb;
+  background: rgba(37, 99, 235, 0.22);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.25);
+  z-index: 20;
+}
+
+.evidence-box.manual {
+  border: 2px dashed #7c3aed;
+  background: rgba(124, 58, 237, 0.14);
+}
+
+.evidence-box.has-error {
+  border: 2.5px solid #dc2626;
+  background: rgba(220, 38, 38, 0.18);
+  z-index: 15;
+}
+
+.evidence-box.has-error.active {
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.3);
+  z-index: 25;
+}
+
+.overlay-tag {
+  position: absolute;
+  top: -21px;
+  left: -2px;
+  background: #1e3a8a;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 3px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.evidence-box.has-error .overlay-tag {
+  background: #b91c1c;
+}
+
+.evidence-box.manual .overlay-tag {
+  background: #6d28d9;
+}
+
+.manual-drag-box {
+  position: absolute;
+  border: 2px dashed #7c3aed;
+  background: rgba(124, 58, 237, 0.2);
+  pointer-events: none;
+  z-index: 30;
+}

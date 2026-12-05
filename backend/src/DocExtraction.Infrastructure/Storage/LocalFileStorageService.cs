@@ -104,6 +104,27 @@ public class LocalFileStorageService : IFileStorageService
         return Path.GetRelativePath(_storageRoot, fullPath).Replace('\\', '/');
     }
 
+    public async Task<string> SaveReviewDraftAsync(string docId, string workingDraftJson, CancellationToken cancellationToken = default)
+    {
+        var safeDocId = SanitizeFilename(docId);
+        var reviewDir = Path.Combine(_storageRoot, "reviews");
+        Directory.CreateDirectory(reviewDir);
+        var fullPath = Path.Combine(reviewDir, $"{safeDocId}.review_draft.json");
+        await File.WriteAllTextAsync(fullPath, workingDraftJson, System.Text.Encoding.UTF8, cancellationToken);
+        return Path.GetRelativePath(_storageRoot, fullPath).Replace('\\', '/');
+    }
+
+    public async Task<string?> ReadReviewDraftAsync(string docId, CancellationToken cancellationToken = default)
+    {
+        var safeDocId = SanitizeFilename(docId);
+        var fullPath = Path.Combine(_storageRoot, "reviews", $"{safeDocId}.review_draft.json");
+        if (!File.Exists(fullPath))
+        {
+            return null;
+        }
+        return await File.ReadAllTextAsync(fullPath, System.Text.Encoding.UTF8, cancellationToken);
+    }
+
     public async Task<string> ReadAllTextAsync(string relativePath, CancellationToken cancellationToken = default)
     {
         var fullPath = GetFullPath(relativePath);

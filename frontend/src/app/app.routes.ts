@@ -1,0 +1,14 @@
+import { Routes } from '@angular/router';
+import { ReviewQueueComponent } from './features/review-queue/review-queue.component';
+import { ReviewWorkspaceComponent } from './features/review-workspace/review-workspace.component';
+import { DocumentListComponent } from './features/document-list/document-list.component';
+import { DocumentDetailComponent } from './features/document-detail/document-detail.component';
+
+export const routes: Routes = [
+  { path: '', redirectTo: 'reviews', pathMatch: 'full' },
+  { path: 'reviews', component: ReviewQueueComponent },
+  { path: 'reviews/:docId', component: ReviewWorkspaceComponent },
+  { path: 'documents', component: DocumentListComponent },
+  { path: 'documents/:docId', component: DocumentDetailComponent },
+  { path: '**', redirectTo: 'reviews' },
+];
