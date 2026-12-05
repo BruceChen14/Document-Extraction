@@ -146,6 +146,8 @@ export class DocumentListComponent implements OnInit {
   readonly statusFilters = [
     '',
     'PENDING_REVIEW',
+    'DISPATCH_PENDING',
+    'DISPATCHED',
     'AUTO_APPROVED',
     'HUMAN_APPROVED',
     'EXTRACTED',

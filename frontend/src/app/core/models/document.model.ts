@@ -149,6 +149,18 @@ export interface ReviewAuditDto {
   createdAt: string;
 }
 
+export interface OutboxMessageDto {
+  id: number;
+  docId: string;
+  dispatchKey: string;
+  status: 'PENDING' | 'SENT' | 'RETRY_WAIT' | 'DEAD_LETTER';
+  retryCount: number;
+  nextRetryAt: string;
+  lastError?: string | null;
+  createdAt: string;
+  sentAt?: string | null;
+}
+
 export interface DocumentDetailResponse extends DocumentSummary {
   modelName?: string | null;
   promptVersion?: string | null;
@@ -157,6 +169,7 @@ export interface DocumentDetailResponse extends DocumentSummary {
   validationErrors?: string | null;
   events: DocumentEventDto[];
   reviewAudits: ReviewAuditDto[];
+  outboxMessages?: OutboxMessageDto[];
 }
 
 export interface ReviewQueueItem {

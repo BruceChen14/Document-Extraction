@@ -76,7 +76,8 @@ public class DocumentValidationApiTests : IClassFixture<TestWebApplicationFactor
         var validated = await valResp.Content.ReadFromJsonAsync<ValidateDocumentApiResponse>();
         Assert.NotNull(validated);
         Assert.True(validated!.IsAutoApprovable, $"Unexpected validation issues: {JsonSerializer.Serialize(validated.Issues)}");
-        Assert.Equal("AUTO_APPROVED", validated.Status);
+        // Phase 6: AUTO_APPROVED atomically enqueues Outbox and transitions to DISPATCH_PENDING in same SQLite transaction
+        Assert.Equal("DISPATCH_PENDING", validated.Status);
         Assert.NotNull(validated.FinalJson);
 
         using var finalDoc = JsonDocument.Parse(validated.FinalJson!);
@@ -87,11 +88,12 @@ public class DocumentValidationApiTests : IClassFixture<TestWebApplicationFactor
         Assert.Equal("45G1", data.GetProperty("containers")[0].GetProperty("isoType").GetString());
         Assert.Equal(18500.0, data.GetProperty("containers")[0].GetProperty("grossWeightKg").GetDouble());
 
-        // Verify autoApprovedAt and events recorded
+        // Verify autoApprovedAt, events, and outbox message recorded
         var docResp = await _client.GetAsync($"/api/documents/{docId}");
         var docText = await docResp.Content.ReadAsStringAsync();
         Assert.Contains("VALIDATION_COMPLETED", docText);
         Assert.Contains("AUTO_APPROVED", docText);
+        Assert.Contains("DISPATCH_CREATED", docText);
     }
 
     [Fact]

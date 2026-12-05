@@ -17,17 +17,23 @@ public class DocumentReviewService
     };
 
     private readonly IDocumentRepository _documentRepository;
+    private readonly IOutboxRepository _outboxRepository;
     private readonly IFileStorageService _fileStorageService;
     private readonly IDeterministicValidator _validator;
+    private readonly OutputOptions _outputOptions;
 
     public DocumentReviewService(
         IDocumentRepository documentRepository,
+        IOutboxRepository outboxRepository,
         IFileStorageService fileStorageService,
-        IDeterministicValidator validator)
+        IDeterministicValidator validator,
+        OutputOptions? outputOptions = null)
     {
         _documentRepository = documentRepository;
+        _outboxRepository = outboxRepository;
         _fileStorageService = fileStorageService;
         _validator = validator;
+        _outputOptions = outputOptions ?? new OutputOptions();
     }
 
     public async Task<List<ReviewQueueItemDto>> GetReviewQueueAsync(
@@ -307,6 +313,30 @@ public class DocumentReviewService
                 reviewNote = request.ReviewNote
             }));
         await _documentRepository.AddEventAsync(approveEvent, cancellationToken);
+
+        // Atomic Outbox creation in the exact same SQLite transaction (Spec 12.1)
+        if (_outputOptions.IsEnabled && !string.IsNullOrWhiteSpace(doc.FinalJson))
+        {
+            var dispatchKey = $"{doc.DocId}:{doc.TargetSchema}:v{doc.SchemaVersion}";
+            var outboxMessage = new OutboxMessage
+            {
+                DocId = doc.DocId,
+                DispatchKey = dispatchKey,
+                PayloadJson = doc.FinalJson,
+                Status = OutboxStatus.PENDING,
+                RetryCount = 0,
+                NextRetryAt = DateTime.UtcNow,
+                CreatedAt = DateTime.UtcNow
+            };
+            await _outboxRepository.AddAsync(outboxMessage, cancellationToken);
+
+            var dispatchEvent = doc.TransitionTo(
+                DocumentStatus.DISPATCH_PENDING,
+                "DISPATCH_CREATED",
+                JsonSerializer.Serialize(new { dispatchKey, mode = _outputOptions.Mode }));
+            await _documentRepository.AddEventAsync(dispatchEvent, cancellationToken);
+        }
+
         await _documentRepository.SaveChangesAsync(cancellationToken);
 
         return new ApproveReviewResponse

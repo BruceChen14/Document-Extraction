@@ -6,6 +6,7 @@ import {
   DocumentDetailResponse,
   DocumentListResponse,
   DocumentRepresentation,
+  OutboxMessageDto,
   ReviewDetailResponse,
   ReviewQueueItem,
   SaveReviewDraftResponse,
@@ -140,5 +141,27 @@ export class ApiService {
       reason,
       reviewer,
     });
+  }
+
+  // ---- Outbox / Output ----
+  listOutbox(filters?: { docId?: string; status?: string }): Observable<{
+    mode: string;
+    exportPath?: string | null;
+    retryLimit: number;
+    total: number;
+    items: OutboxMessageDto[];
+  }> {
+    let params = new HttpParams();
+    if (filters?.docId) params = params.set('docId', filters.docId);
+    if (filters?.status) params = params.set('status', filters.status);
+    return this.http.get<any>(`${this.baseUrl}/outbox`, { params });
+  }
+
+  dispatchOutboxNow(): Observable<any> {
+    return this.http.post(`${this.baseUrl}/outbox/dispatch-now`, null);
+  }
+
+  retryOutboxMessage(outboxId: number): Observable<OutboxMessageDto> {
+    return this.http.post<OutboxMessageDto>(`${this.baseUrl}/outbox/${outboxId}/retry`, null);
   }
 }

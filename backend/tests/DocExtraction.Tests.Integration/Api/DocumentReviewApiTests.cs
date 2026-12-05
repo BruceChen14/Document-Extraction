@@ -151,7 +151,7 @@ public class DocumentReviewApiTests : IClassFixture<TestWebApplicationFactory>
         Assert.Contains("MSCU7654329", detailAfterSave!.WorkingExtraction!.Value.GetRawText());
         Assert.Contains("MSCU7654321", detailAfterSave.DraftExtraction!.Value.GetRawText());
 
-        // 6. Approve -> succeeds, transitions to HUMAN_APPROVED, writes FinalJson and Audit diffs!
+        // 6. Approve -> succeeds, transitions HUMAN_APPROVED -> DISPATCH_PENDING atomically with Outbox, FinalJson, and Audit diffs!
         var approveResp = await _client.PostAsJsonAsync($"/api/reviews/{docId}/approve", new ApproveReviewRequest
         {
             FinalExtraction = fixedDoc.RootElement,
@@ -161,14 +161,15 @@ public class DocumentReviewApiTests : IClassFixture<TestWebApplicationFactory>
         Assert.Equal(HttpStatusCode.OK, approveResp.StatusCode);
         var approved = await approveResp.Content.ReadFromJsonAsync<ApproveReviewResponse>();
         Assert.True(approved!.Approved);
-        Assert.Equal("HUMAN_APPROVED", approved.Status);
+        Assert.Equal("DISPATCH_PENDING", approved.Status);
         Assert.NotNull(approved.FinalJson);
         Assert.Contains("MSCU7654329", approved.FinalJson);
         Assert.True(approved.AuditRecordsCreated >= 2); // FIELD_MODIFIED + APPROVE
 
-        // Verify original DraftJson is STILL untouched
+        // Verify original DraftJson is STILL untouched and Outbox + HUMAN_APPROVED event recorded
         var docResp = await _client.GetStringAsync($"/api/documents/{docId}");
         Assert.Contains("HUMAN_APPROVED", docResp);
+        Assert.Contains("DISPATCH_CREATED", docResp);
         Assert.Contains("FIELD_MODIFIED", docResp);
         Assert.Contains("MSCU7654321", docResp); // Original draft preserved!
     }

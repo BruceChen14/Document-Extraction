@@ -1,8 +1,10 @@
+using DocExtraction.Api.BackgroundServices;
 using DocExtraction.Application.DTOs;
 using DocExtraction.Application.Interfaces;
 using DocExtraction.Application.Services;
 using DocExtraction.Infrastructure.Config;
 using DocExtraction.Infrastructure.Llm;
+using DocExtraction.Infrastructure.Output;
 using DocExtraction.Infrastructure.Parser;
 using DocExtraction.Infrastructure.Persistence;
 using DocExtraction.Infrastructure.Persistence.Repositories;
@@ -58,6 +60,31 @@ builder.Services.AddScoped<DocumentValidationService>();
 
 // Configure Phase 5 Human Review Service
 builder.Services.AddScoped<DocumentReviewService>();
+
+// Configure Phase 6 Minimal Output / Outbox
+var outputOptions = new OutputOptions();
+builder.Configuration.GetSection("Output").Bind(outputOptions);
+if (string.IsNullOrWhiteSpace(outputOptions.ExportPath))
+{
+    outputOptions.ExportPath = builder.Configuration.GetValue<string>("Storage:ExportPath") ?? "./data/exports";
+}
+builder.Services.AddSingleton(outputOptions);
+builder.Services.AddScoped<IOutboxRepository, OutboxRepository>();
+
+if (string.Equals(outputOptions.Mode, "HTTP", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddHttpClient<IDocumentOutputAdapter, HttpOutputAdapter>(client =>
+    {
+        client.Timeout = TimeSpan.FromSeconds(Math.Max(5, outputOptions.HttpTimeoutSeconds));
+    });
+}
+else
+{
+    builder.Services.AddSingleton<IDocumentOutputAdapter, FileOutputAdapter>();
+}
+
+builder.Services.AddScoped<OutboxDispatcherService>();
+builder.Services.AddHostedService<OutboxDispatcherBackgroundService>();
 
 // CORS for Angular review UI
 builder.Services.AddCors(options =>

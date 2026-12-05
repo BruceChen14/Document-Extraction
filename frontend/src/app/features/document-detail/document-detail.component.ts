@@ -35,6 +35,17 @@ import { DocumentDetailResponse } from '../../core/models/document.model';
         </div>
       </div>
 
+      @if (hasDeadLetter()) {
+        <div class="dead-letter-banner">
+          <strong>⚠ Output Dispatch Failed (DEAD_LETTER):</strong>
+          Check the Outbox / Output tab for error details and retry after resolving the downstream issue.
+        </div>
+      }
+
+      @if (actionMsg()) {
+        <div class="action-banner">{{ actionMsg() }}</div>
+      }
+
       <div class="tabs">
         @for (t of tabs; track t.id) {
           <button class="tab-btn" [class.active]="activeTab() === t.id" (click)="selectTab(t.id)">
@@ -89,6 +100,59 @@ import { DocumentDetailResponse } from '../../core/models/document.model';
           }
         }
 
+        @if (activeTab() === 'outbox') {
+          <div class="outbox-toolbar">
+            <span class="meta-line">Outbox delivery records for this document</span>
+            <button class="btn btn-sm btn-primary" (click)="dispatchNow()" [disabled]="busy()">
+              ▶ Dispatch Due Now
+            </button>
+          </div>
+          @if (!d.outboxMessages || d.outboxMessages.length === 0) {
+            <div class="empty">No outbox messages created yet (created atomically on AUTO_APPROVED or HUMAN_APPROVED).</div>
+          } @else {
+            <table class="mini-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Dispatch Key</th>
+                  <th>Status</th>
+                  <th>Retries</th>
+                  <th>Next Retry / Sent At</th>
+                  <th>Last Error</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (m of d.outboxMessages; track m.id) {
+                  <tr>
+                    <td class="mono">#{{ m.id }}</td>
+                    <td class="mono">{{ m.dispatchKey }}</td>
+                    <td><span class="badge badge-outbox-{{ m.status }}">{{ m.status }}</span></td>
+                    <td class="mono">{{ m.retryCount }}</td>
+                    <td class="mono">
+                      @if (m.sentAt) {
+                        Sent: {{ m.sentAt | date:'yyyy-MM-dd HH:mm:ss' }}
+                      } @else {
+                        Next: {{ m.nextRetryAt | date:'yyyy-MM-dd HH:mm:ss' }}
+                      }
+                    </td>
+                    <td class="small-json err-text">{{ m.lastError || '—' }}</td>
+                    <td>
+                      @if (m.status === 'DEAD_LETTER' || m.status === 'RETRY_WAIT') {
+                        <button class="btn btn-sm btn-danger" (click)="retryOutbox(m.id)" [disabled]="busy()">
+                          Retry
+                        </button>
+                      } @else {
+                        <span>—</span>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+        }
+
         @if (activeTab() === 'draft') {
           <pre class="json-pre">{{ d.draftJson || '(No Draft JSON yet)' }}</pre>
         }
@@ -125,6 +189,10 @@ import { DocumentDetailResponse } from '../../core/models/document.model';
     .mini-table th, .mini-table td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
     .mini-table th { background: var(--bg-subtle); color: var(--text-secondary); }
     .small-json { max-width: 480px; word-break: break-all; }
+    .err-text { color: var(--danger); }
+    .dead-letter-banner { background: var(--danger-soft); color: var(--danger); border: 1px solid #fca5a5; border-radius: 6px; padding: 10px 14px; margin-bottom: 12px; font-size: 13px; }
+    .action-banner { background: var(--accent-soft); color: var(--accent); border: 1px solid #bfdbfe; border-radius: 6px; padding: 8px 14px; margin-bottom: 12px; font-size: 12px; font-weight: 500; }
+    .outbox-toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
     .json-pre { margin: 0; font-size: 12px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; max-height: 70vh; overflow: auto; background: #0f172a; color: #e2e8f0; padding: 14px; border-radius: 6px; }
   `],
 })
@@ -134,6 +202,7 @@ export class DocumentDetailComponent implements OnInit {
 
   readonly tabs = [
     { id: 'events', label: 'Lifecycle Events' },
+    { id: 'outbox', label: 'Outbox / Output' },
     { id: 'final', label: 'Final JSON' },
     { id: 'draft', label: 'Draft JSON' },
     { id: 'errors', label: 'Validation Errors' },
@@ -144,6 +213,8 @@ export class DocumentDetailComponent implements OnInit {
 
   doc = signal<DocumentDetailResponse | null>(null);
   loading = signal(true);
+  busy = signal(false);
+  actionMsg = signal<string | null>(null);
   activeTab = signal<string>('events');
   reprJson = signal<string | null>(null);
   derivedText = signal<string | null>(null);
@@ -154,14 +225,58 @@ export class DocumentDetailComponent implements OnInit {
       const id = params.get('docId') ?? '';
       if (!id) return;
       this.sourceUrl.set(this.api.getSourceUrl(id));
-      this.loading.set(true);
-      this.api.getDocument(id).subscribe({
-        next: (d) => {
-          this.doc.set(d);
-          this.loading.set(false);
-        },
-        error: () => this.loading.set(false),
-      });
+      this.loadDocument(id);
+    });
+  }
+
+  hasDeadLetter(): boolean {
+    return (this.doc()?.outboxMessages ?? []).some((m) => m.status === 'DEAD_LETTER');
+  }
+
+  private loadDocument(id: string): void {
+    this.loading.set(true);
+    this.api.getDocument(id).subscribe({
+      next: (d) => {
+        this.doc.set(d);
+        this.loading.set(false);
+      },
+      error: () => this.loading.set(false),
+    });
+  }
+
+  dispatchNow(): void {
+    const id = this.doc()?.docId;
+    if (!id) return;
+    this.busy.set(true);
+    this.api.dispatchOutboxNow().subscribe({
+      next: (res) => {
+        this.busy.set(false);
+        this.actionMsg.set(
+          `Dispatch batch finished: sent=${res.sentCount ?? 0}, retry=${res.retryScheduledCount ?? 0}, deadLetter=${res.deadLetterCount ?? 0}`
+        );
+        this.loadDocument(id);
+      },
+      error: (err) => {
+        this.busy.set(false);
+        this.actionMsg.set(`Dispatch failed: ${err?.error?.error || err.message}`);
+      },
+    });
+  }
+
+  retryOutbox(outboxId: number): void {
+    const id = this.doc()?.docId;
+    if (!id) return;
+    this.busy.set(true);
+    this.api.retryOutboxMessage(outboxId).subscribe({
+      next: () => {
+        this.busy.set(false);
+        this.actionMsg.set(`Outbox #${outboxId} reset to PENDING for retry.`);
+        this.loadDocument(id);
+      },
+      error: (err) => {
+        this.busy.set(false);
+        this.actionMsg.set(`Retry failed: ${err?.error?.error || err.message}`);
+      },
     });
   }
 

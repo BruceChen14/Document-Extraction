@@ -194,7 +194,8 @@ public class DocumentsController : ControllerBase
                 a.EvidenceJson,
                 a.Note,
                 a.CreatedAt
-            })
+            }),
+            outboxMessages = doc.OutboxMessages.Select(OutboxDispatcherService.ToDto)
         });
     }
 

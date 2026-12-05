@@ -153,6 +153,26 @@ button {
   color: #334155;
 }
 
+.badge-outbox-SENT {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.badge-outbox-PENDING {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.badge-outbox-RETRY_WAIT {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.badge-outbox-DEAD_LETTER {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
 .card {
   background: var(--bg-card);
   border: 1px solid var(--border);
