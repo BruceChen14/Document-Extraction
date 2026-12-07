@@ -300,6 +300,7 @@ public class DocumentReviewService
 
         doc.ValidationErrors = JsonSerializer.Serialize(validation.Issues, CamelCaseOptions);
         doc.FinalJson = validation.NormalizedFinalJson;
+        doc.VerifiedExtractionJson = submittedJson;
 
         var approveEvent = doc.TransitionTo(
             DocumentStatus.HUMAN_APPROVED,

@@ -48,8 +48,13 @@ public class OllamaExtractionProvider : IExtractionProvider
             ? _defaultModel
             : request.ModelOverride.Trim();
 
+        var useJsonSchemaFormat = request.UseJsonSchemaFormatOverride ?? _useJsonSchemaFormat;
+        var temperature = request.TemperatureOverride ?? _temperature;
+        var maxOutputTokens = request.MaxOutputTokensOverride ?? _maxOutputTokens;
+        var contextWindow = request.ContextWindowOverride ?? _contextWindow;
+
         object? formatObj = "json";
-        if (_useJsonSchemaFormat && !string.IsNullOrWhiteSpace(request.JsonSchemaText))
+        if (useJsonSchemaFormat && !string.IsNullOrWhiteSpace(request.JsonSchemaText))
         {
             try
             {
@@ -105,9 +110,9 @@ public class OllamaExtractionProvider : IExtractionProvider
                 Format = formatObj,
                 Options = new OllamaOptionsDto
                 {
-                    Temperature = _temperature,
-                    NumPredict = _maxOutputTokens,
-                    NumCtx = _contextWindow
+                    Temperature = temperature,
+                    NumPredict = maxOutputTokens,
+                    NumCtx = contextWindow
                 }
             };
 

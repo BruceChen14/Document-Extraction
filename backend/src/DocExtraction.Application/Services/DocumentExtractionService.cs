@@ -1,10 +1,34 @@
 using System.Text.Json;
+using DocExtraction.Application.DomainCore;
 using DocExtraction.Application.DTOs;
 using DocExtraction.Application.Interfaces;
 using DocExtraction.Domain.Entities;
 using DocExtraction.Domain.Enums;
 
 namespace DocExtraction.Application.Services;
+
+public sealed class DryRunExtractionOutcome
+{
+    public required string DocId { get; init; }
+    public required string TargetSchema { get; init; }
+    public required string SchemaVersion { get; init; }
+    public required bool Success { get; init; }
+    public string? ModelProfileId { get; init; }
+    public string? ModelName { get; init; }
+    public string InferenceMode { get; init; } = "prompt";
+    public string PromptMode { get; init; } = PromptAssemblyService.PromptModeFull;
+    public string PromptVersion { get; init; } = "";
+    public string DerivedTextBuilderVersion { get; init; } = "1.0";
+    public int EstimatedInputTokens { get; init; }
+    public int? PromptTokens { get; init; }
+    public int? CompletionTokens { get; init; }
+    public int CanonicalSampleCount { get; init; }
+    public long DurationMs { get; init; }
+    public string? DraftJson { get; init; }
+    public string? ErrorCode { get; init; }
+    public string? ErrorMessage { get; init; }
+    public DocumentRepresentationDto? Representation { get; init; }
+}
 
 public class DocumentExtractionService
 {
@@ -40,10 +64,27 @@ public class DocumentExtractionService
         _maxInputTokens = opt.MaxInputTokens > 0 ? opt.MaxInputTokens : 20000;
     }
 
-    public async Task<ExtractDocumentApiResponse> ExtractDocumentAsync(
+    public Task<ExtractDocumentApiResponse> ExtractDocumentAsync(
         string docId,
         string? modelOverride = null,
         bool useFewShot = true,
+        CancellationToken cancellationToken = default)
+    {
+        return ExtractDocumentAsync(
+            docId,
+            modelProfile: null,
+            modelOverride: modelOverride,
+            useFewShotOverride: useFewShot,
+            taskId: "shipping.document.extract",
+            cancellationToken: cancellationToken);
+    }
+
+    public async Task<ExtractDocumentApiResponse> ExtractDocumentAsync(
+        string docId,
+        ModelProfile? modelProfile,
+        string? modelOverride = null,
+        bool? useFewShotOverride = null,
+        string taskId = "shipping.document.extract",
         CancellationToken cancellationToken = default)
     {
         var doc = await _documentRepository.GetByIdAsync(docId, includeDetails: false, cancellationToken);
@@ -57,6 +98,8 @@ public class DocumentExtractionService
             throw new InvalidOperationException($"Document '{docId}' does not have a generated DocumentRepresentation. Parse the document first.");
         }
 
+        var settings = ResolveEffectiveSettings(modelProfile, modelOverride, useFewShotOverride);
+
         // 1. Short transaction: PARSED (or PROCESSING_FAILED) -> EXTRACTING
         doc.ProcessingError = null;
         doc.ErrorStage = null;
@@ -66,9 +109,12 @@ public class DocumentExtractionService
             JsonSerializer.Serialize(new
             {
                 provider = _extractionProvider.ProviderName,
-                modelOverride,
-                promptVersion = _promptVersion,
-                useFewShot
+                modelProfileId = settings.ModelProfileId,
+                modelOverride = settings.EffectiveModelName,
+                inferenceMode = settings.InferenceMode,
+                promptMode = settings.PromptMode,
+                promptVersion = settings.PromptVersion,
+                useFewShot = settings.UseFewShot
             }));
         await _documentRepository.AddEventAsync(startEvent, cancellationToken);
         await _documentRepository.SaveChangesAsync(cancellationToken);
@@ -81,13 +127,13 @@ public class DocumentExtractionService
         var derivedResult = _derivedTextBuilder.Build(representation, blockNamespace: "TARGET", includeQuotedHistory: false);
         var derivedRelativePath = await _fileStorageService.SaveDerivedTextAsync(doc.DocId, derivedResult.DerivedText, cancellationToken);
 
-        // 3. Load Canonical Samples (or empty list for zero-shot baseline)
-        List<CanonicalSample> samples = useFewShot && _canonicalSampleLimit > 0
+        // 3. Load Canonical Samples only when promptMode == "full" and useFewShot == true
+        List<CanonicalSample> samples = settings.ShouldLoadSamples
             ? await _canonicalSampleRepository.GetActiveSamplesAsync(
                 doc.TargetSchema,
                 doc.SchemaVersion,
                 doc.SourceType.ToString(),
-                _canonicalSampleLimit,
+                settings.SampleLimit,
                 cancellationToken)
             : new List<CanonicalSample>();
 
@@ -95,9 +141,11 @@ public class DocumentExtractionService
         var assembled = _promptAssemblyService.Assemble(
             doc.TargetSchema,
             doc.SchemaVersion,
-            _promptVersion,
+            settings.PromptVersion,
             derivedResult.DerivedText,
-            samples);
+            samples,
+            settings.PromptMode,
+            taskId);
 
         if (assembled.EstimatedTotalTokens > _maxInputTokens)
         {
@@ -108,12 +156,15 @@ public class DocumentExtractionService
                     errorCode = "DOCUMENT_TOO_LONG",
                     severity = "BLOCKING_ERROR",
                     fieldPath = "$",
-                    message = $"Estimated input tokens ({assembled.EstimatedTotalTokens}) exceeds configured V1 limit ({_maxInputTokens}). Document routed to human review without truncation."
+                    message = $"Estimated input tokens ({assembled.EstimatedTotalTokens}) exceeds configured limit ({_maxInputTokens}). Document routed to human review without truncation."
                 }
             });
 
             doc = (await _documentRepository.GetByIdAsync(docId, includeDetails: false, cancellationToken))!;
             doc.DerivedTextPath = derivedRelativePath;
+            doc.ModelProfileId = settings.ModelProfileId;
+            doc.InferenceMode = settings.InferenceMode;
+            doc.PromptVersion = settings.PromptVersion;
             doc.ValidationErrors = errPayload;
             doc.ErrorStage = "EXTRACTION";
             doc.ProcessingError = $"DOCUMENT_TOO_LONG: Estimated {assembled.EstimatedTotalTokens} tokens > limit {_maxInputTokens}.";
@@ -134,11 +185,14 @@ public class DocumentExtractionService
             {
                 DocId = doc.DocId,
                 Status = doc.Status.ToString(),
-                PromptVersion = _promptVersion,
+                ModelProfileId = settings.ModelProfileId,
+                InferenceMode = settings.InferenceMode,
+                PromptMode = assembled.PromptMode,
+                PromptVersion = settings.PromptVersion,
                 DerivedTextPath = derivedRelativePath,
                 DerivedTextBuilderVersion = derivedResult.BuilderVersion,
                 EstimatedInputTokens = assembled.EstimatedTotalTokens,
-                CanonicalSampleCount = samples.Count,
+                CanonicalSampleCount = assembled.CanonicalSampleCount,
                 ErrorCode = "DOCUMENT_TOO_LONG",
                 ErrorMessage = doc.ProcessingError
             };
@@ -146,24 +200,16 @@ public class DocumentExtractionService
 
         // 5. Invoke LLM Provider OUTSIDE SQLite transaction
         var providerResult = await _extractionProvider.ExtractAsync(
-            new ExtractionRequest
-            {
-                DocId = doc.DocId,
-                TargetSchema = doc.TargetSchema,
-                SchemaVersion = doc.SchemaVersion,
-                ModelOverride = modelOverride,
-                SystemPrompt = assembled.SystemPrompt,
-                FewShotTurns = assembled.FewShotTurns,
-                UserPrompt = assembled.UserPrompt,
-                JsonSchemaText = assembled.SchemaJson
-            },
+            BuildExtractionRequest(doc.DocId, doc.TargetSchema, doc.SchemaVersion, settings, assembled),
             cancellationToken);
 
         // 6. Commit extraction result in short SQLite transaction
         doc = (await _documentRepository.GetByIdAsync(docId, includeDetails: false, cancellationToken))!;
         doc.DerivedTextPath = derivedRelativePath;
         doc.ModelName = providerResult.ModelName;
-        doc.PromptVersion = _promptVersion;
+        doc.ModelProfileId = settings.ModelProfileId;
+        doc.InferenceMode = settings.InferenceMode;
+        doc.PromptVersion = settings.PromptVersion;
 
         if (!providerResult.Success)
         {
@@ -177,8 +223,11 @@ public class DocumentExtractionService
                 {
                     errorCode = providerResult.ErrorCode,
                     errorMessage = providerResult.ErrorMessage,
+                    modelProfileId = settings.ModelProfileId,
                     modelName = providerResult.ModelName,
-                    promptVersion = _promptVersion,
+                    inferenceMode = settings.InferenceMode,
+                    promptMode = assembled.PromptMode,
+                    promptVersion = settings.PromptVersion,
                     durationMs = providerResult.DurationMs,
                     retryCount = providerResult.RetryCount
                 }));
@@ -190,11 +239,16 @@ public class DocumentExtractionService
                 DocId = doc.DocId,
                 Status = doc.Status.ToString(),
                 ModelName = providerResult.ModelName,
-                PromptVersion = _promptVersion,
+                ModelProfileId = settings.ModelProfileId,
+                InferenceMode = settings.InferenceMode,
+                PromptMode = assembled.PromptMode,
+                PromptVersion = settings.PromptVersion,
                 DerivedTextPath = derivedRelativePath,
                 DerivedTextBuilderVersion = derivedResult.BuilderVersion,
                 EstimatedInputTokens = assembled.EstimatedTotalTokens,
-                CanonicalSampleCount = samples.Count,
+                PromptTokens = providerResult.PromptTokens,
+                CompletionTokens = providerResult.CompletionTokens,
+                CanonicalSampleCount = assembled.CanonicalSampleCount,
                 DurationMs = providerResult.DurationMs,
                 ErrorCode = providerResult.ErrorCode,
                 ErrorMessage = providerResult.ErrorMessage
@@ -208,11 +262,14 @@ public class DocumentExtractionService
             "EXTRACTION_SUCCEEDED",
             JsonSerializer.Serialize(new
             {
+                modelProfileId = settings.ModelProfileId,
                 modelName = providerResult.ModelName,
-                promptVersion = _promptVersion,
+                inferenceMode = settings.InferenceMode,
+                promptMode = assembled.PromptMode,
+                promptVersion = settings.PromptVersion,
                 schemaVersion = doc.SchemaVersion,
                 derivedTextBuilderVersion = derivedResult.BuilderVersion,
-                canonicalSampleCount = samples.Count,
+                canonicalSampleCount = assembled.CanonicalSampleCount,
                 estimatedInputTokens = assembled.EstimatedTotalTokens,
                 promptTokens = providerResult.PromptTokens,
                 completionTokens = providerResult.CompletionTokens,
@@ -227,13 +284,232 @@ public class DocumentExtractionService
             DocId = doc.DocId,
             Status = doc.Status.ToString(),
             ModelName = providerResult.ModelName,
-            PromptVersion = _promptVersion,
+            ModelProfileId = settings.ModelProfileId,
+            InferenceMode = settings.InferenceMode,
+            PromptMode = assembled.PromptMode,
+            PromptVersion = settings.PromptVersion,
             DerivedTextPath = derivedRelativePath,
             DerivedTextBuilderVersion = derivedResult.BuilderVersion,
             EstimatedInputTokens = assembled.EstimatedTotalTokens,
-            CanonicalSampleCount = samples.Count,
+            PromptTokens = providerResult.PromptTokens,
+            CompletionTokens = providerResult.CompletionTokens,
+            CanonicalSampleCount = assembled.CanonicalSampleCount,
             DurationMs = providerResult.DurationMs,
             DraftJson = doc.DraftJson
         };
+    }
+
+    /// <summary>
+    /// Stateless extraction for DryRun / Benchmark Harness.
+    /// Does NOT mutate Document status, Document fields, DocumentEvents, OutboxMessages, or files on disk.
+    /// </summary>
+    public async Task<DryRunExtractionOutcome> ExtractDryRunAsync(
+        string docId,
+        ModelProfile? modelProfile,
+        string? targetSchemaOverride = null,
+        string? schemaVersionOverride = null,
+        string? modelOverride = null,
+        bool? useFewShotOverride = null,
+        string taskId = "shipping.document.extract",
+        CancellationToken cancellationToken = default)
+    {
+        var doc = await _documentRepository.GetByIdAsync(docId, includeDetails: false, cancellationToken);
+        if (doc == null)
+        {
+            throw new KeyNotFoundException($"Document '{docId}' not found.");
+        }
+
+        if (string.IsNullOrWhiteSpace(doc.DocReprPath) || !_fileStorageService.Exists(doc.DocReprPath))
+        {
+            throw new InvalidOperationException($"Document '{docId}' does not have a generated DocumentRepresentation. Parse the document first.");
+        }
+
+        var targetSchema = string.IsNullOrWhiteSpace(targetSchemaOverride) ? doc.TargetSchema : targetSchemaOverride.Trim();
+        var schemaVersion = string.IsNullOrWhiteSpace(schemaVersionOverride) ? doc.SchemaVersion : schemaVersionOverride.Trim();
+        var settings = ResolveEffectiveSettings(modelProfile, modelOverride, useFewShotOverride);
+
+        var reprJsonText = await _fileStorageService.ReadAllTextAsync(doc.DocReprPath, cancellationToken);
+        var representation = JsonSerializer.Deserialize<DocumentRepresentationDto>(reprJsonText)
+            ?? throw new InvalidDataException($"Failed to deserialize DocumentRepresentation for '{docId}'.");
+
+        var derivedResult = _derivedTextBuilder.Build(representation, blockNamespace: "TARGET", includeQuotedHistory: false);
+
+        List<CanonicalSample> samples = settings.ShouldLoadSamples
+            ? await _canonicalSampleRepository.GetActiveSamplesAsync(
+                targetSchema,
+                schemaVersion,
+                doc.SourceType.ToString(),
+                settings.SampleLimit,
+                cancellationToken)
+            : new List<CanonicalSample>();
+
+        var assembled = _promptAssemblyService.Assemble(
+            targetSchema,
+            schemaVersion,
+            settings.PromptVersion,
+            derivedResult.DerivedText,
+            samples,
+            settings.PromptMode,
+            taskId);
+
+        if (assembled.EstimatedTotalTokens > _maxInputTokens)
+        {
+            return new DryRunExtractionOutcome
+            {
+                DocId = doc.DocId,
+                TargetSchema = targetSchema,
+                SchemaVersion = schemaVersion,
+                Success = false,
+                ModelProfileId = settings.ModelProfileId,
+                ModelName = settings.EffectiveModelName,
+                InferenceMode = settings.InferenceMode,
+                PromptMode = assembled.PromptMode,
+                PromptVersion = settings.PromptVersion,
+                DerivedTextBuilderVersion = derivedResult.BuilderVersion,
+                EstimatedInputTokens = assembled.EstimatedTotalTokens,
+                CanonicalSampleCount = assembled.CanonicalSampleCount,
+                ErrorCode = "DOCUMENT_TOO_LONG",
+                ErrorMessage = $"DOCUMENT_TOO_LONG: Estimated {assembled.EstimatedTotalTokens} tokens > limit {_maxInputTokens}.",
+                Representation = representation
+            };
+        }
+
+        var providerResult = await _extractionProvider.ExtractAsync(
+            BuildExtractionRequest(doc.DocId, targetSchema, schemaVersion, settings, assembled),
+            cancellationToken);
+
+        return new DryRunExtractionOutcome
+        {
+            DocId = doc.DocId,
+            TargetSchema = targetSchema,
+            SchemaVersion = schemaVersion,
+            Success = providerResult.Success,
+            ModelProfileId = settings.ModelProfileId,
+            ModelName = providerResult.ModelName,
+            InferenceMode = settings.InferenceMode,
+            PromptMode = assembled.PromptMode,
+            PromptVersion = settings.PromptVersion,
+            DerivedTextBuilderVersion = derivedResult.BuilderVersion,
+            EstimatedInputTokens = assembled.EstimatedTotalTokens,
+            PromptTokens = providerResult.PromptTokens,
+            CompletionTokens = providerResult.CompletionTokens,
+            CanonicalSampleCount = assembled.CanonicalSampleCount,
+            DurationMs = providerResult.DurationMs,
+            DraftJson = providerResult.Success ? (providerResult.NormalizedJson ?? providerResult.RawResponseContent) : null,
+            ErrorCode = providerResult.ErrorCode,
+            ErrorMessage = providerResult.ErrorMessage,
+            Representation = representation
+        };
+    }
+
+    private ExtractionRequest BuildExtractionRequest(
+        string docId,
+        string targetSchema,
+        string schemaVersion,
+        EffectiveExtractionSettings settings,
+        AssembledPrompt assembled)
+    {
+        return new ExtractionRequest
+        {
+            DocId = docId,
+            TargetSchema = targetSchema,
+            SchemaVersion = schemaVersion,
+            ModelOverride = settings.EffectiveModelName,
+            SystemPrompt = assembled.SystemPrompt,
+            FewShotTurns = assembled.FewShotTurns,
+            UserPrompt = assembled.UserPrompt,
+            JsonSchemaText = assembled.SchemaJson,
+            TemperatureOverride = settings.TemperatureOverride,
+            ContextWindowOverride = settings.ContextWindowOverride,
+            MaxOutputTokensOverride = settings.MaxOutputTokensOverride,
+            UseJsonSchemaFormatOverride = settings.UseJsonSchemaFormatOverride
+        };
+    }
+
+    private EffectiveExtractionSettings ResolveEffectiveSettings(
+        ModelProfile? profile,
+        string? modelOverride,
+        bool? useFewShotOverride)
+    {
+        var inferenceMode = string.IsNullOrWhiteSpace(profile?.InferenceMode)
+            ? "prompt"
+            : profile.InferenceMode.Trim().ToLowerInvariant();
+
+        var promptMode = string.IsNullOrWhiteSpace(profile?.PromptMode)
+            ? (inferenceMode == "finetuned" ? PromptAssemblyService.PromptModeMinimal : PromptAssemblyService.PromptModeFull)
+            : profile.PromptMode.Trim().ToLowerInvariant();
+
+        bool effectiveUseFewShot;
+        if (promptMode == PromptAssemblyService.PromptModeMinimal)
+        {
+            // Minimal mode (finetuned) never injects few-shot examples
+            effectiveUseFewShot = false;
+        }
+        else if (useFewShotOverride.HasValue)
+        {
+            effectiveUseFewShot = useFewShotOverride.Value;
+            if (!effectiveUseFewShot && promptMode == PromptAssemblyService.PromptModeFull)
+            {
+                promptMode = PromptAssemblyService.PromptModeZeroShot;
+            }
+            else if (effectiveUseFewShot && promptMode == PromptAssemblyService.PromptModeZeroShot)
+            {
+                promptMode = PromptAssemblyService.PromptModeFull;
+            }
+        }
+        else
+        {
+            effectiveUseFewShot = profile?.UseFewShot ?? true;
+            if (!effectiveUseFewShot && promptMode == PromptAssemblyService.PromptModeFull)
+            {
+                promptMode = PromptAssemblyService.PromptModeZeroShot;
+            }
+        }
+
+        var sampleLimit = effectiveUseFewShot
+            ? (profile != null && profile.CanonicalSampleLimit > 0 ? profile.CanonicalSampleLimit : _canonicalSampleLimit)
+            : 0;
+
+        var promptVersion = !string.IsNullOrWhiteSpace(profile?.PromptVersion)
+            ? profile.PromptVersion.Trim()
+            : (promptMode == PromptAssemblyService.PromptModeMinimal ? "MINIMAL_TASK_HEADER_V1" : _promptVersion);
+
+        var effectiveModelName = !string.IsNullOrWhiteSpace(modelOverride)
+            ? modelOverride.Trim()
+            : (!string.IsNullOrWhiteSpace(profile?.ModelName) ? profile.ModelName.Trim() : null);
+
+        return new EffectiveExtractionSettings
+        {
+            ModelProfileId = profile?.ProfileId,
+            EffectiveModelName = effectiveModelName,
+            InferenceMode = inferenceMode,
+            PromptMode = promptMode,
+            PromptVersion = promptVersion,
+            UseFewShot = effectiveUseFewShot,
+            SampleLimit = sampleLimit,
+            TemperatureOverride = profile?.Temperature,
+            ContextWindowOverride = profile is { ContextWindow: > 0 } ? profile.ContextWindow : null,
+            MaxOutputTokensOverride = profile is { MaxOutputTokens: > 0 } ? profile.MaxOutputTokens : null,
+            UseJsonSchemaFormatOverride = profile?.UseJsonSchemaFormat
+        };
+    }
+
+    private sealed class EffectiveExtractionSettings
+    {
+        public string? ModelProfileId { get; init; }
+        public string? EffectiveModelName { get; init; }
+        public string InferenceMode { get; init; } = "prompt";
+        public string PromptMode { get; init; } = PromptAssemblyService.PromptModeFull;
+        public string PromptVersion { get; init; } = "SI_V1_PROMPT_1";
+        public bool UseFewShot { get; init; }
+        public int SampleLimit { get; init; }
+        public bool ShouldLoadSamples =>
+            UseFewShot &&
+            SampleLimit > 0 &&
+            PromptMode == PromptAssemblyService.PromptModeFull;
+        public double? TemperatureOverride { get; init; }
+        public int? ContextWindowOverride { get; init; }
+        public int? MaxOutputTokensOverride { get; init; }
+        public bool? UseJsonSchemaFormatOverride { get; init; }
     }
 }

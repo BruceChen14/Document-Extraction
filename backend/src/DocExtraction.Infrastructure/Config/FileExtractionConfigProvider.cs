@@ -9,8 +9,7 @@ public class FileExtractionConfigProvider : IExtractionConfigProvider
 
     public FileExtractionConfigProvider(IConfiguration configuration)
     {
-        var configured = configuration["Config:RootPath"] ?? "./config";
-        _configRoot = ResolveConfigRoot(configured);
+        _configRoot = ConfigPathResolver.ResolveConfigRoot(configuration["Config:RootPath"]);
     }
 
     public string LoadSchemaJson(string targetSchema, string schemaVersion)
@@ -59,31 +58,5 @@ public class FileExtractionConfigProvider : IExtractionConfigProvider
     {
         var path = Path.Combine(_configRoot, "master_data", fileName);
         return File.Exists(path) ? path : null;
-    }
-
-    private static string ResolveConfigRoot(string configuredPath)
-    {
-        if (Path.IsPathRooted(configuredPath) && Directory.Exists(configuredPath))
-        {
-            return configuredPath;
-        }
-
-        var rel = configuredPath.TrimStart('.', '/', '\\');
-        var searchStarts = new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory };
-        foreach (var start in searchStarts)
-        {
-            var dir = new DirectoryInfo(start);
-            for (int i = 0; i < 10 && dir != null; i++)
-            {
-                var candidate = Path.Combine(dir.FullName, rel);
-                if (Directory.Exists(candidate))
-                {
-                    return candidate;
-                }
-                dir = dir.Parent;
-            }
-        }
-
-        return Path.GetFullPath(configuredPath);
     }
 }

@@ -1,0 +1,16 @@
+{
+  "taskId": "shipping.document.extract",
+  "version": "2.0",
+  "displayName": "Shipping Document Structured Extraction",
+  "description": "Extract evidence-backed structured fields from parsed shipping documents.",
+  "inputContract": "DocumentRepresentationRef",
+  "outputContract": "EvidenceBackedExtractionJson",
+  "supportedSchemas": [
+    "SI_V1"
+  ],
+  "defaultModelProfile": "extract-default-prompt",
+  "schemaModelOverrides": {
+    "SI_V1": "si-v1-prompt-llama31"
+  },
+  "enabled": true
+}

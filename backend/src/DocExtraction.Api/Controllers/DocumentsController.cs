@@ -1,3 +1,5 @@
+using System.Text.Json;
+using DocExtraction.Application.DomainCore;
 using DocExtraction.Application.DTOs;
 using DocExtraction.Application.Interfaces;
 using DocExtraction.Application.Services;
@@ -17,9 +19,14 @@ public class DocumentUploadForm
 [Route("api/[controller]")]
 public class DocumentsController : ControllerBase
 {
+    private static readonly JsonSerializerOptions CamelCaseJsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true
+    };
+
     private readonly DocumentIngestionService _ingestionService;
     private readonly DocumentParsingService _parsingService;
-    private readonly DocumentExtractionService _extractionService;
+    private readonly ITaskRuntime _taskRuntime;
     private readonly DocumentValidationService _validationService;
     private readonly IDocumentRepository _documentRepository;
     private readonly IFileStorageService _fileStorageService;
@@ -28,7 +35,7 @@ public class DocumentsController : ControllerBase
     public DocumentsController(
         DocumentIngestionService ingestionService,
         DocumentParsingService parsingService,
-        DocumentExtractionService extractionService,
+        ITaskRuntime taskRuntime,
         DocumentValidationService validationService,
         IDocumentRepository documentRepository,
         IFileStorageService fileStorageService,
@@ -36,7 +43,7 @@ public class DocumentsController : ControllerBase
     {
         _ingestionService = ingestionService;
         _parsingService = parsingService;
-        _extractionService = extractionService;
+        _taskRuntime = taskRuntime;
         _validationService = validationService;
         _documentRepository = documentRepository;
         _fileStorageService = fileStorageService;
@@ -162,8 +169,13 @@ public class DocumentsController : ControllerBase
             sha256 = doc.Sha256,
             status = doc.Status.ToString(),
             modelName = doc.ModelName,
+            modelProfileId = doc.ModelProfileId,
+            inferenceMode = doc.InferenceMode,
             promptVersion = doc.PromptVersion,
+            templateGroup = doc.TemplateGroup,
+            classificationJson = doc.ClassificationJson,
             draftJson = doc.DraftJson,
+            verifiedExtractionJson = doc.VerifiedExtractionJson,
             finalJson = doc.FinalJson,
             validationErrors = doc.ValidationErrors,
             processingError = doc.ProcessingError,
@@ -253,12 +265,13 @@ public class DocumentsController : ControllerBase
     public async Task<IActionResult> ExtractDocument(
         string docId,
         [FromQuery] string? model = null,
-        [FromQuery] bool useFewShot = true,
+        [FromQuery] bool? useFewShot = null,
+        [FromQuery] string? modelProfile = null,
         CancellationToken cancellationToken = default)
     {
         try
         {
-            var result = await _extractionService.ExtractDocumentAsync(docId, model, useFewShot, cancellationToken);
+            var result = await DispatchExtractTaskAsync(docId, model, useFewShot, modelProfile, cancellationToken);
             return Ok(result);
         }
         catch (KeyNotFoundException ex)
@@ -332,7 +345,7 @@ public class DocumentsController : ControllerBase
                 string.Equals(doc.ErrorStage, "EXTRACTION", StringComparison.OrdinalIgnoreCase) &&
                 !string.IsNullOrWhiteSpace(doc.DocReprPath))
             {
-                var retryResult = await _extractionService.ExtractDocumentAsync(docId, cancellationToken: cancellationToken);
+                var retryResult = await DispatchExtractTaskAsync(docId, null, null, doc.ModelProfileId, cancellationToken);
                 return Ok(retryResult);
             }
 
@@ -388,6 +401,61 @@ public class DocumentsController : ControllerBase
         var stream = _fileStorageService.OpenRead(doc.RawFilePath);
         var contentType = GetContentType(doc.OriginalFilename ?? "file.bin");
         return File(stream, contentType, doc.OriginalFilename ?? "download.bin");
+    }
+
+    private async Task<ExtractDocumentApiResponse> DispatchExtractTaskAsync(
+        string docId,
+        string? modelOverride,
+        bool? useFewShot,
+        string? modelProfile,
+        CancellationToken cancellationToken)
+    {
+        var parameters = new Dictionary<string, object?>();
+        if (!string.IsNullOrWhiteSpace(modelOverride))
+        {
+            parameters["modelOverride"] = modelOverride;
+        }
+        if (useFewShot.HasValue)
+        {
+            parameters["useFewShot"] = useFewShot.Value;
+        }
+
+        var correlationId = HttpContext?.Items["CorrelationId"]?.ToString() ?? HttpContext?.TraceIdentifier;
+        var executionResult = await _taskRuntime.DispatchAsync(
+            new TaskExecutionContext
+            {
+                ExecutionId = string.Empty,
+                TaskId = ShippingDocumentExtractTaskHandler.TaskIdValue,
+                CorrelationId = correlationId,
+                DocId = docId,
+                ModelProfileOverride = modelProfile,
+                DryRun = false,
+                Parameters = parameters
+            },
+            cancellationToken);
+
+        if (!string.IsNullOrWhiteSpace(executionResult.OutputJson))
+        {
+            var deserialized = JsonSerializer.Deserialize<ExtractDocumentApiResponse>(
+                executionResult.OutputJson,
+                CamelCaseJsonOptions);
+            if (deserialized != null)
+            {
+                return deserialized;
+            }
+        }
+
+        return new ExtractDocumentApiResponse
+        {
+            DocId = docId,
+            Status = executionResult.Success ? "EXTRACTED" : "PROCESSING_FAILED",
+            ModelName = executionResult.ResolvedModelName,
+            ModelProfileId = executionResult.ModelProfileId,
+            InferenceMode = executionResult.InferenceMode,
+            DurationMs = executionResult.DurationMs,
+            ErrorCode = executionResult.ErrorCode,
+            ErrorMessage = executionResult.ErrorMessage
+        };
     }
 
     private static string GetContentType(string filename)

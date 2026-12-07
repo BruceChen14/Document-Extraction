@@ -1,5 +1,6 @@
 using DocExtraction.Api.BackgroundServices;
 using DocExtraction.Api.Middleware;
+using DocExtraction.Application.DomainCore;
 using DocExtraction.Application.DTOs;
 using DocExtraction.Application.Interfaces;
 using DocExtraction.Application.Services;
@@ -90,6 +91,13 @@ builder.Services.AddHostedService<OutboxDispatcherBackgroundService>();
 // Configure Phase 7 Metrics & Auto-Approval Sampling Audit
 builder.Services.AddScoped<IMetricsRepository, MetricsRepository>();
 builder.Services.AddScoped<MetricsService>();
+
+// Configure Phase V2-1 Domain-native Core (Task Registry, Model Registry, Task Runtime)
+builder.Services.AddSingleton<ITaskRegistry, FileTaskRegistry>();
+builder.Services.AddSingleton<IModelRegistry, FileModelRegistry>();
+builder.Services.AddScoped<ITaskExecutionRepository, TaskExecutionRepository>();
+builder.Services.AddScoped<IDomainTaskHandler, ShippingDocumentExtractTaskHandler>();
+builder.Services.AddScoped<ITaskRuntime, TaskRuntime>();
 
 // CORS for Angular review UI
 builder.Services.AddCors(options =>

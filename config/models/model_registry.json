@@ -1,0 +1,123 @@
+{
+  "registryVersion": "1.0",
+  "profiles": [
+    {
+      "profileId": "extract-default-prompt",
+      "provider": "Ollama",
+      "modelName": "llama3.1:latest",
+      "modelVersion": "base-8b-q4km",
+      "inferenceMode": "prompt",
+      "promptMode": "full",
+      "promptVersion": "SI_V1_PROMPT_1",
+      "useFewShot": true,
+      "canonicalSampleLimit": 3,
+      "useJsonSchemaFormat": true,
+      "temperature": 0.0,
+      "contextWindow": 8192,
+      "maxOutputTokens": 4096,
+      "applicableTasks": [
+        "shipping.document.extract"
+      ],
+      "applicableSchemas": [
+        "*"
+      ],
+      "status": "ACTIVE",
+      "notes": "Default fallback prompt-driven profile for shipping document extraction"
+    },
+    {
+      "profileId": "si-v1-prompt-llama31",
+      "provider": "Ollama",
+      "modelName": "llama3.1:latest",
+      "modelVersion": "base-8b-q4km",
+      "inferenceMode": "prompt",
+      "promptMode": "full",
+      "promptVersion": "SI_V1_PROMPT_1",
+      "useFewShot": true,
+      "canonicalSampleLimit": 3,
+      "useJsonSchemaFormat": true,
+      "temperature": 0.0,
+      "contextWindow": 8192,
+      "maxOutputTokens": 4096,
+      "applicableTasks": [
+        "shipping.document.extract"
+      ],
+      "applicableSchemas": [
+        "SI_V1"
+      ],
+      "status": "ACTIVE",
+      "notes": "V1 baseline prompt-driven profile (llama3.1 8B, 3-shot)"
+    },
+    {
+      "profileId": "si-v1-prompt-qwen25coder",
+      "provider": "Ollama",
+      "modelName": "qwen2.5-coder:7b",
+      "modelVersion": "base-7b-q4km",
+      "inferenceMode": "prompt",
+      "promptMode": "full",
+      "promptVersion": "SI_V1_PROMPT_1",
+      "useFewShot": true,
+      "canonicalSampleLimit": 3,
+      "useJsonSchemaFormat": true,
+      "temperature": 0.0,
+      "contextWindow": 8192,
+      "maxOutputTokens": 4096,
+      "applicableTasks": [
+        "shipping.document.extract"
+      ],
+      "applicableSchemas": [
+        "SI_V1"
+      ],
+      "status": "ACTIVE",
+      "notes": "Prompt-driven baseline using qwen2.5-coder:7b (3-shot)"
+    },
+    {
+      "profileId": "si-v1-zeroshot-llama31",
+      "provider": "Ollama",
+      "modelName": "llama3.1:latest",
+      "modelVersion": "base-8b-q4km",
+      "inferenceMode": "prompt",
+      "promptMode": "zero_shot",
+      "promptVersion": "SI_V1_PROMPT_1",
+      "useFewShot": false,
+      "canonicalSampleLimit": 0,
+      "useJsonSchemaFormat": true,
+      "temperature": 0.0,
+      "contextWindow": 8192,
+      "maxOutputTokens": 4096,
+      "applicableTasks": [
+        "shipping.document.extract"
+      ],
+      "applicableSchemas": [
+        "SI_V1"
+      ],
+      "status": "ACTIVE",
+      "notes": "Zero-shot prompt baseline for benchmark ablation"
+    },
+    {
+      "profileId": "shipping-doc-lora-v1",
+      "provider": "Ollama",
+      "modelName": "shipping-doc-extractor:v1",
+      "modelVersion": "qlora-qwen25-7b-v1",
+      "inferenceMode": "finetuned",
+      "promptMode": "minimal",
+      "promptVersion": "MINIMAL_TASK_HEADER_V1",
+      "useFewShot": false,
+      "canonicalSampleLimit": 0,
+      "useJsonSchemaFormat": true,
+      "temperature": 0.0,
+      "contextWindow": 8192,
+      "maxOutputTokens": 4096,
+      "applicableTasks": [
+        "shipping.document.extract",
+        "shipping.document.classify"
+      ],
+      "applicableSchemas": [
+        "SI_V1",
+        "OOG_V1",
+        "DG_BOOKING_V1"
+      ],
+      "status": "CANDIDATE",
+      "notes": "Placeholder profile for future QLoRA specialized model (minimal header, zero-shot)"
+    }
+  ]
+}

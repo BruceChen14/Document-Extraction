@@ -156,6 +156,10 @@ public class ExtractionRequest
     public List<ExtractionChatTurn> FewShotTurns { get; set; } = new();
     public string UserPrompt { get; set; } = "";
     public string? JsonSchemaText { get; set; }
+    public double? TemperatureOverride { get; set; }
+    public int? ContextWindowOverride { get; set; }
+    public int? MaxOutputTokensOverride { get; set; }
+    public bool? UseJsonSchemaFormatOverride { get; set; }
 }
 
 public class ExtractionProviderResult
@@ -177,10 +181,15 @@ public class ExtractDocumentApiResponse
     public string DocId { get; set; } = "";
     public string Status { get; set; } = "";
     public string? ModelName { get; set; }
+    public string? ModelProfileId { get; set; }
+    public string? InferenceMode { get; set; }
+    public string? PromptMode { get; set; }
     public string? PromptVersion { get; set; }
     public string? DerivedTextPath { get; set; }
     public string DerivedTextBuilderVersion { get; set; } = "1.0";
     public int EstimatedInputTokens { get; set; }
+    public int? PromptTokens { get; set; }
+    public int? CompletionTokens { get; set; }
     public int CanonicalSampleCount { get; set; }
     public long DurationMs { get; set; }
     public string? DraftJson { get; set; }

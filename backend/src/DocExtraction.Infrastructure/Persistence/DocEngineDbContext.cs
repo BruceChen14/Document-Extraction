@@ -15,6 +15,8 @@ public class DocEngineDbContext : DbContext
     public DbSet<DocumentEvent> DocumentEvents => Set<DocumentEvent>();
     public DbSet<ReviewAudit> ReviewAudits => Set<ReviewAudit>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+    public DbSet<TaskExecution> TaskExecutions => Set<TaskExecution>();
+    public DbSet<ProjectionLink> ProjectionLinks => Set<ProjectionLink>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -59,6 +61,13 @@ public class DocEngineDbContext : DbContext
 
             entity.Property(e => e.ModelName).HasColumnName("model_name").HasMaxLength(64);
             entity.Property(e => e.PromptVersion).HasColumnName("prompt_version").HasMaxLength(64);
+
+            // V2 Domain-native Core & Learning Data Flywheel columns
+            entity.Property(e => e.ModelProfileId).HasColumnName("model_profile_id").HasMaxLength(64);
+            entity.Property(e => e.InferenceMode).HasColumnName("inference_mode").HasMaxLength(32);
+            entity.Property(e => e.VerifiedExtractionJson).HasColumnName("verified_extraction_json");
+            entity.Property(e => e.TemplateGroup).HasColumnName("template_group").HasMaxLength(128);
+            entity.Property(e => e.ClassificationJson).HasColumnName("classification_json");
 
             entity.Property(e => e.ReceivedAt).HasColumnName("received_at").IsRequired();
             entity.Property(e => e.ParsedAt).HasColumnName("parsed_at");
@@ -179,6 +188,50 @@ public class DocEngineDbContext : DbContext
                 .WithMany(d => d.OutboxMessages)
                 .HasForeignKey(e => e.DocId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // TaskExecution (V2 Domain-native Core observability)
+        modelBuilder.Entity<TaskExecution>(entity =>
+        {
+            entity.ToTable("task_executions");
+
+            entity.HasKey(e => e.ExecutionId);
+            entity.Property(e => e.ExecutionId).HasColumnName("execution_id").HasMaxLength(64);
+            entity.Property(e => e.TaskId).HasColumnName("task_id").HasMaxLength(128).IsRequired();
+            entity.Property(e => e.DocId).HasColumnName("doc_id").HasMaxLength(64);
+            entity.Property(e => e.TargetSchema).HasColumnName("target_schema").HasMaxLength(64);
+            entity.Property(e => e.ModelProfileId).HasColumnName("model_profile_id").HasMaxLength(64);
+            entity.Property(e => e.ModelName).HasColumnName("model_name").HasMaxLength(128);
+            entity.Property(e => e.InferenceMode).HasColumnName("inference_mode").HasMaxLength(32);
+            entity.Property(e => e.IsDryRun).HasColumnName("is_dry_run").IsRequired().HasDefaultValue(false);
+            entity.Property(e => e.Status).HasColumnName("status").HasMaxLength(32).IsRequired();
+            entity.Property(e => e.DurationMs).HasColumnName("duration_ms").IsRequired();
+            entity.Property(e => e.PromptTokens).HasColumnName("prompt_tokens");
+            entity.Property(e => e.CompletionTokens).HasColumnName("completion_tokens");
+            entity.Property(e => e.ErrorCode).HasColumnName("error_code").HasMaxLength(64);
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at").IsRequired();
+
+            entity.HasIndex(e => new { e.DocId, e.CreatedAt }).HasDatabaseName("idx_task_executions_doc");
+            entity.HasIndex(e => new { e.TaskId, e.CreatedAt }).HasDatabaseName("idx_task_executions_task");
+        });
+
+        // ProjectionLink (V2 idempotent control-plane mapping for legacy/external business tables)
+        modelBuilder.Entity<ProjectionLink>(entity =>
+        {
+            entity.ToTable("projection_links");
+
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedOnAdd();
+            entity.Property(e => e.DocId).HasColumnName("doc_id").HasMaxLength(64).IsRequired();
+            entity.Property(e => e.TargetSchema).HasColumnName("target_schema").HasMaxLength(64).IsRequired();
+            entity.Property(e => e.TargetTable).HasColumnName("target_table").HasMaxLength(128).IsRequired();
+            entity.Property(e => e.TargetPkJson).HasColumnName("target_pk_json").IsRequired();
+            entity.Property(e => e.ProjectedAt).HasColumnName("projected_at").IsRequired();
+            entity.Property(e => e.UpdatedAt).HasColumnName("updated_at").IsRequired();
+
+            entity.HasIndex(e => new { e.DocId, e.TargetSchema, e.TargetTable })
+                .IsUnique()
+                .HasDatabaseName("ux_projection_links_doc_table");
         });
     }
 }
