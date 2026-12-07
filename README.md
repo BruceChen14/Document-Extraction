@@ -130,9 +130,33 @@ npm test -- --watch=false
 
 ---
 
-## V2 演進藍圖（Domain-native AI & 多文件擴充）
+## V1 → V2 演進與新類型導入流程
 
-V2 將在**保留 V1 既有成果與測試**的前提下，分六階段（Phase V2-1 ～ V2-6）升級平台：
+### 為什麼從 V1 升級到 V2？
+
+V1 已驗證完整的端到端閉環（Parser → LLM → C# Validator → Review UI → Outbox → Metrics），但僅支援單一 `SI_V1` 且採 Prompt-driven。V2 的定位是**保留 V1 既有成果不推倒重來**，將其升格為 Domain-native AI 平台的第一個落地任務（`shipping.document.extract`），並打通「多文件類型、多格式、寫入既有專屬 DB Table、以及領域模型特化」的完整路徑：
+
+| 面向 | V1（已完成） | V2（演進目標） |
+|---|---|---|
+| 平台角色 | 單一 `SI_V1` 文件擷取管線 | Domain-native AI Core（`Task Registry` + `Task Runtime` + `Model Registry`） |
+| 文件類型與導入 | 寫死 `SI_V1` | 餵入既有業務 Table DDL → 自動產草稿、人工定稿輸出 JSON 格式 → 註冊即用（支援 `SI`、`OOG`、`DG Booking` 等且互不影響） |
+| 輸入格式 | `.pdf`、`.eml`、圖片 | 新增 `.docx`、`.msg` 與單案件自動分類（`shipping.document.classify`） |
+| 驗證與寫入 DB | 寫死 SI 規則；僅輸出 JSON 檔或單一 HTTP | 共用證據驗證 + 內建規則積木 + 通用 DB Table Writer（支援 `constantColumns`、`HEADER_PK`、`projection_links` 冪等對應）；複雜特例才選配局部 Plugin |
+| 覆核介面 | 寫死 SI 表單 | Schema-Driven 動態表單 + `.docx` Structured Block Viewer |
+| 模型能力 | 通用 7B/8B + 長 System Prompt + Few-shot | 透過 `Model Registry` 並存 `prompt` 與 `finetuned`（極簡標頭、Zero-shot）模式，搭配版型分組 Locked Benchmark 進行 QLoRA 特化實驗 |
+
+### V2 新文件類型導入流程（以既有 `OOG` + 新增 `DG Booking` 為例）
+
+```mermaid
+flowchart LR
+    S1["1. 餵入既有 Table DDL<br/>(主表 + 子表 CREATE TABLE)"] --> S2["2. 自動產草稿 + 人工定稿<br/>輸出 JSON 格式與欄位對應 (spec.json)"]
+    S2 --> S3["3. 進入標準抽取閉環<br/>Parse → Extract → Validate → Review → DB Write"]
+    S3 --> S4["4. 與 OOG / SI 共存<br/>設定、DB、UI、Model Profile 完全隔離互不影響"]
+```
+
+### V2 分階段實作計畫（Phase V2-1 ～ V2-6）
+
+> **開發分支策略**：V2 各階段功能開發一律於獨立 Feature / V2 分支執行，經測試與驗收通過後再合併回 `main`。
 
 1. **Domain-native Core & Model Registry（V2-1）**：抽離 `Task Registry`、`ITaskRuntime`（支援 `dryRun` 無狀態評測）與 `Model Registry`（支援 `prompt` ↔ `finetuned` 推論模式切換），補齊 `verified_extraction_json` 與既有 SQLite 安全升級機制。
 2. **Spec 驅動引擎與通用 DB Writer（V2-2）**：徹底去 SI 硬編碼；每種文件類型採獨立 `spec.json` 目錄隔離，支援內建規則積木、動態覆核表單與通用 DB Table Writer（含 `constantColumns`、`HEADER_PK` 外鍵傳遞與 `projection_links` 冪等追蹤），複雜情境則選配局部 Plugin。
