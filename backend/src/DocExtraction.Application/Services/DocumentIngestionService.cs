@@ -1,6 +1,7 @@
 using System.Text.Json;
 using DocExtraction.Application.DTOs;
 using DocExtraction.Application.Interfaces;
+using DocExtraction.Application.SchemaSpec;
 using DocExtraction.Domain.Entities;
 using DocExtraction.Domain.Enums;
 
@@ -10,11 +11,16 @@ public class DocumentIngestionService
 {
     private readonly IDocumentRepository _documentRepository;
     private readonly IFileStorageService _fileStorageService;
+    private readonly ISchemaRegistry? _schemaRegistry;
 
-    public DocumentIngestionService(IDocumentRepository documentRepository, IFileStorageService fileStorageService)
+    public DocumentIngestionService(
+        IDocumentRepository documentRepository,
+        IFileStorageService fileStorageService,
+        ISchemaRegistry? schemaRegistry = null)
     {
         _documentRepository = documentRepository;
         _fileStorageService = fileStorageService;
+        _schemaRegistry = schemaRegistry;
     }
 
     public async Task<UploadDocumentResponse> IngestAsync(UploadDocumentRequest request, CancellationToken cancellationToken = default)
@@ -24,18 +30,39 @@ public class DocumentIngestionService
             throw new ArgumentException("Target schema must be specified.", nameof(request.TargetSchema));
         }
 
-        // V1 Initial Schema validation
+        // Dynamic Schema Registry validation (with V1 SI_V1 fallback when registry is not injected in legacy tests)
         var normalizedSchema = request.TargetSchema.Trim().ToUpperInvariant();
-        if (normalizedSchema != "SI_V1")
-        {
-            throw new NotSupportedException($"Target schema '{request.TargetSchema}' is not supported in V1. Supported schemas: SI_V1.");
-        }
-
         var rawVer = string.IsNullOrWhiteSpace(request.SchemaVersion) ? "1.0" : request.SchemaVersion.Trim();
         var schemaVersion = rawVer == "1" ? "1.0" : rawVer;
-        if (schemaVersion != "1.0")
+
+        if (_schemaRegistry != null)
         {
-            throw new NotSupportedException($"Schema version '{request.SchemaVersion}' is not supported for '{normalizedSchema}' in V1. Supported versions: 1.0.");
+            var spec = _schemaRegistry.GetSpec(normalizedSchema);
+            if (spec == null || !spec.Enabled)
+            {
+                var supported = string.Join(", ", _schemaRegistry.ListSchemas().Select(s => s.TargetSchema));
+                throw new NotSupportedException(
+                    $"Target schema '{request.TargetSchema}' is not supported or is disabled. Supported schemas: {supported}.");
+            }
+
+            if (!_schemaRegistry.IsSupported(normalizedSchema, schemaVersion))
+            {
+                throw new NotSupportedException(
+                    $"Schema version '{request.SchemaVersion}' is not supported for '{normalizedSchema}'. Supported version: {spec.SchemaVersion}.");
+            }
+
+            schemaVersion = spec.SchemaVersion;
+        }
+        else
+        {
+            if (normalizedSchema != "SI_V1")
+            {
+                throw new NotSupportedException($"Target schema '{request.TargetSchema}' is not supported. Supported schemas: SI_V1.");
+            }
+            if (schemaVersion != "1.0")
+            {
+                throw new NotSupportedException($"Schema version '{request.SchemaVersion}' is not supported for '{normalizedSchema}'. Supported versions: 1.0.");
+            }
         }
 
         // 1. Save file to storage and calculate SHA-256

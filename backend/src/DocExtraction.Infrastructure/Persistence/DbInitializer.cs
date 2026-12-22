@@ -135,6 +135,43 @@ public static class DbInitializer
                 conn,
                 "CREATE UNIQUE INDEX IF NOT EXISTS ux_projection_links_doc_table ON projection_links (doc_id, target_schema, target_table);",
                 cancellationToken);
+
+            // 4. Ensure V2 business projection tables for SI_V1 exist (without doc_id column to verify projection_links idempotency)
+            await ExecuteNonQueryAsync(conn, """
+                CREATE TABLE IF NOT EXISTS si_headers (
+                    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+                    booking_no TEXT NULL,
+                    shipper_name TEXT NULL,
+                    consignee_name TEXT NULL,
+                    notify_party TEXT NULL,
+                    pol_unlocode TEXT NULL,
+                    pol_raw TEXT NULL,
+                    pod_unlocode TEXT NULL,
+                    pod_raw TEXT NULL,
+                    total_gross_weight_kg REAL NULL,
+                    total_gross_weight_raw TEXT NULL,
+                    data_source TEXT NULL,
+                    created_at TEXT NULL
+                );
+                """, cancellationToken);
+
+            await ExecuteNonQueryAsync(conn, """
+                CREATE TABLE IF NOT EXISTS si_containers (
+                    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+                    si_header_id INTEGER NOT NULL,
+                    line_no INTEGER NOT NULL,
+                    container_no TEXT NULL,
+                    iso_type TEXT NULL,
+                    iso_type_raw TEXT NULL,
+                    gross_weight_kg REAL NULL,
+                    gross_weight_raw TEXT NULL
+                );
+                """, cancellationToken);
+
+            await ExecuteNonQueryAsync(
+                conn,
+                "CREATE INDEX IF NOT EXISTS idx_si_containers_header ON si_containers (si_header_id);",
+                cancellationToken);
         }
         finally
         {

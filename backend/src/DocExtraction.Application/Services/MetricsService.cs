@@ -1,6 +1,7 @@
 using System.Text.Json;
 using DocExtraction.Application.DTOs;
 using DocExtraction.Application.Interfaces;
+using DocExtraction.Application.SchemaSpec;
 using DocExtraction.Domain.Entities;
 using DocExtraction.Domain.Enums;
 using DocExtraction.Domain.Validation;
@@ -29,15 +30,18 @@ public class MetricsService
     private readonly IMetricsRepository _metricsRepository;
     private readonly IDocumentRepository _documentRepository;
     private readonly IMasterDataService _masterDataService;
+    private readonly ISchemaRegistry? _schemaRegistry;
 
     public MetricsService(
         IMetricsRepository metricsRepository,
         IDocumentRepository documentRepository,
-        IMasterDataService masterDataService)
+        IMasterDataService masterDataService,
+        ISchemaRegistry? schemaRegistry = null)
     {
         _metricsRepository = metricsRepository;
         _documentRepository = documentRepository;
         _masterDataService = masterDataService;
+        _schemaRegistry = schemaRegistry;
     }
 
     public async Task<MetricsOverviewResponse> GetOverviewAsync(
@@ -215,7 +219,8 @@ public class MetricsService
             // (Avoids selection bias of ONLY measuring human-reviewed docs per Spec 13.2)
             if (doc.HumanApprovedAt.HasValue && !string.IsNullOrWhiteSpace(doc.DraftJson) && !string.IsNullOrWhiteSpace(doc.FinalJson))
             {
-                var cmp = MetricsComparisonHelper.CompareDraftAndFinal(doc.DraftJson, doc.FinalJson, _masterDataService);
+                var docSpec = _schemaRegistry?.GetSpec(doc.TargetSchema, doc.SchemaVersion);
+                var cmp = MetricsComparisonHelper.CompareDraftAndFinal(doc.DraftJson, doc.FinalJson, _masterDataService, docSpec);
                 if (cmp.IsComparable)
                 {
                     exactMatchEvaluated++;
@@ -325,21 +330,91 @@ public class MetricsService
     {
         var docs = await _metricsRepository.GetDocumentsForMetricsAsync(fromUtc, toUtc, targetSchema, cancellationToken);
 
-        var evaluatedByField = MetricsComparisonHelper.SiV1FieldNames.ToDictionary(f => f, _ => 0, StringComparer.Ordinal);
-        var matchedByField = MetricsComparisonHelper.SiV1FieldNames.ToDictionary(f => f, _ => 0, StringComparer.Ordinal);
-        var errorCountsByField = MetricsComparisonHelper.SiV1FieldNames.ToDictionary(
-            f => f, _ => new Dictionary<string, int>(StringComparer.Ordinal), StringComparer.Ordinal);
+        // Dynamically determine field list from Schema Registry (zero SI hardcoding)
+        var orderedFieldNames = new List<string>();
+        var knownFieldSet = new HashSet<string>(StringComparer.Ordinal);
+
+        void RegisterField(string fieldName)
+        {
+            if (!string.IsNullOrWhiteSpace(fieldName) && knownFieldSet.Add(fieldName))
+            {
+                orderedFieldNames.Add(fieldName);
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(targetSchema))
+        {
+            var spec = _schemaRegistry?.GetSpec(targetSchema);
+            if (spec != null)
+            {
+                foreach (var k in spec.GetAllRootFieldKeys()) RegisterField(k);
+            }
+        }
+        else if (_schemaRegistry != null)
+        {
+            var distinctSchemas = docs.Select(d => d.TargetSchema).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (distinctSchemas.Count == 0)
+            {
+                foreach (var s in _schemaRegistry.ListSchemas())
+                {
+                    foreach (var k in s.GetAllRootFieldKeys()) RegisterField(k);
+                }
+            }
+            else
+            {
+                foreach (var sch in distinctSchemas)
+                {
+                    var spec = _schemaRegistry.GetSpec(sch);
+                    if (spec != null)
+                    {
+                        foreach (var k in spec.GetAllRootFieldKeys()) RegisterField(k);
+                    }
+                }
+            }
+        }
+
+        // Legacy fallback when no schema registry is injected (e.g. unit tests using SI_V1 directly)
+        if (orderedFieldNames.Count == 0 &&
+            (string.IsNullOrWhiteSpace(targetSchema) || string.Equals(targetSchema, "SI_V1", StringComparison.OrdinalIgnoreCase)))
+        {
+            foreach (var k in MetricsComparisonHelper.SiV1FieldNames) RegisterField(k);
+        }
+
+        var evaluatedByField = new Dictionary<string, int>(StringComparer.Ordinal);
+        var matchedByField = new Dictionary<string, int>(StringComparer.Ordinal);
+        var errorCountsByField = new Dictionary<string, Dictionary<string, int>>(StringComparer.Ordinal);
+
+        void EnsureFieldBuckets(string fieldName)
+        {
+            RegisterField(fieldName);
+            if (!evaluatedByField.ContainsKey(fieldName)) evaluatedByField[fieldName] = 0;
+            if (!matchedByField.ContainsKey(fieldName)) matchedByField[fieldName] = 0;
+            if (!errorCountsByField.ContainsKey(fieldName)) errorCountsByField[fieldName] = new Dictionary<string, int>(StringComparer.Ordinal);
+        }
+
+        foreach (var f in orderedFieldNames.ToList()) EnsureFieldBuckets(f);
 
         int evaluatedDocs = 0;
 
         foreach (var doc in docs)
         {
+            var docSpec = _schemaRegistry?.GetSpec(doc.TargetSchema, doc.SchemaVersion);
+            var docFieldNames = docSpec != null
+                ? docSpec.GetAllRootFieldKeys().ToList()
+                : (string.Equals(doc.TargetSchema, "SI_V1", StringComparison.OrdinalIgnoreCase)
+                    ? MetricsComparisonHelper.SiV1FieldNames.ToList()
+                    : orderedFieldNames.ToList());
+
+            foreach (var df in docFieldNames) EnsureFieldBuckets(df);
+
             // Aggregate initial draft validation error codes per field across all validated docs
             foreach (var issue in ExtractInitialDraftIssues(doc))
             {
-                var rootField = MapFieldPathToRootField(issue.FieldPath);
-                if (rootField != null && errorCountsByField.TryGetValue(rootField, out var map))
+                var rootField = MapFieldPathToRootField(issue.FieldPath, knownFieldSet);
+                if (rootField != null)
                 {
+                    EnsureFieldBuckets(rootField);
+                    var map = errorCountsByField[rootField];
                     map[issue.ErrorCode] = map.GetValueOrDefault(issue.ErrorCode) + 1;
                 }
             }
@@ -347,12 +422,13 @@ public class MetricsService
             // Ground-truth field-level comparison
             if (doc.HumanApprovedAt.HasValue && !string.IsNullOrWhiteSpace(doc.DraftJson) && !string.IsNullOrWhiteSpace(doc.FinalJson))
             {
-                var cmp = MetricsComparisonHelper.CompareDraftAndFinal(doc.DraftJson, doc.FinalJson, _masterDataService);
+                var cmp = MetricsComparisonHelper.CompareDraftAndFinal(doc.DraftJson, doc.FinalJson, _masterDataService, docSpec);
                 if (cmp.IsComparable)
                 {
                     evaluatedDocs++;
                     foreach (var kv in cmp.FieldMatches)
                     {
+                        EnsureFieldBuckets(kv.Key);
                         evaluatedByField[kv.Key]++;
                         if (kv.Value) matchedByField[kv.Key]++;
                     }
@@ -373,8 +449,9 @@ public class MetricsService
                         }
                     }
 
-                    foreach (var field in MetricsComparisonHelper.SiV1FieldNames)
+                    foreach (var field in docFieldNames)
                     {
+                        EnsureFieldBuckets(field);
                         evaluatedByField[field]++;
                         if (latestAudit.Action == AuditPassAction || !failedFields.Contains(field))
                         {
@@ -385,7 +462,7 @@ public class MetricsService
             }
         }
 
-        var fields = MetricsComparisonHelper.SiV1FieldNames.Select(field =>
+        var fields = orderedFieldNames.Select(field =>
         {
             var errMap = errorCountsByField[field];
             return new FieldAccuracyMetricDto
@@ -607,42 +684,38 @@ public class MetricsService
             using var doc = JsonDocument.Parse(draftJson);
             if (doc.RootElement.ValueKind != JsonValueKind.Object) return paths;
 
-            var scalars = new[] { "bookingNo", "shipper", "consignee", "notifyParty", "portOfLoading", "portOfDischarge", "totalGrossWeight" };
-            foreach (var f in scalars)
+            // Dynamically traverse all scalar fields and repeating child groups (zero SI hardcoding)
+            foreach (var prop in doc.RootElement.EnumerateObject())
             {
-                if (doc.RootElement.TryGetProperty(f, out var el) &&
-                    el.ValueKind == JsonValueKind.Object &&
-                    el.TryGetProperty("status", out var st) &&
-                    st.ValueKind == JsonValueKind.String &&
-                    st.GetString() == "PRESENT")
-                {
-                    paths.Add(f);
-                }
-            }
+                if (prop.Name is "schema" or "schemaVersion") continue;
+                if (prop.Value.ValueKind != JsonValueKind.Object) continue;
 
-            if (doc.RootElement.TryGetProperty("containers", out var cWrap) &&
-                cWrap.ValueKind == JsonValueKind.Object &&
-                cWrap.TryGetProperty("items", out var items) &&
-                items.ValueKind == JsonValueKind.Array)
-            {
-                int idx = 0;
-                foreach (var item in items.EnumerateArray())
+                if (prop.Value.TryGetProperty("items", out var items) && items.ValueKind == JsonValueKind.Array)
                 {
-                    if (item.ValueKind == JsonValueKind.Object)
+                    int idx = 0;
+                    foreach (var item in items.EnumerateArray())
                     {
-                        foreach (var sub in new[] { "containerNo", "isoType", "grossWeight" })
+                        if (item.ValueKind == JsonValueKind.Object)
                         {
-                            if (item.TryGetProperty(sub, out var subEl) &&
-                                subEl.ValueKind == JsonValueKind.Object &&
-                                subEl.TryGetProperty("status", out var st) &&
-                                st.ValueKind == JsonValueKind.String &&
-                                st.GetString() == "PRESENT")
+                            foreach (var sub in item.EnumerateObject())
                             {
-                                paths.Add($"containers.items[{idx}].{sub}");
+                                if (sub.Value.ValueKind == JsonValueKind.Object &&
+                                    sub.Value.TryGetProperty("status", out var st) &&
+                                    st.ValueKind == JsonValueKind.String &&
+                                    st.GetString() == "PRESENT")
+                                {
+                                    paths.Add($"{prop.Name}.items[{idx}].{sub.Name}");
+                                }
                             }
                         }
+                        idx++;
                     }
-                    idx++;
+                }
+                else if (prop.Value.TryGetProperty("status", out var st) &&
+                         st.ValueKind == JsonValueKind.String &&
+                         st.GetString() == "PRESENT")
+                {
+                    paths.Add(prop.Name);
                 }
             }
         }
@@ -654,14 +727,23 @@ public class MetricsService
         return paths;
     }
 
-    private static string? MapFieldPathToRootField(string fieldPath)
+    private static string? MapFieldPathToRootField(string fieldPath, HashSet<string> knownFields)
     {
         if (string.IsNullOrWhiteSpace(fieldPath)) return null;
         var clean = fieldPath.Trim().TrimStart('$', '.');
-        var dot = clean.IndexOf('.');
-        var root = dot >= 0 ? clean[..dot] : clean;
-        return MetricsComparisonHelper.SiV1FieldNames.FirstOrDefault(
-            f => string.Equals(f, root, StringComparison.OrdinalIgnoreCase));
+        if (string.IsNullOrWhiteSpace(clean)) return null;
+
+        var sepIdx = clean.IndexOfAny(new[] { '.', '[' });
+        var root = sepIdx >= 0 ? clean[..sepIdx] : clean;
+        if (string.IsNullOrWhiteSpace(root)) return null;
+
+        // Match case-insensitively to preserve canonical casing if already registered
+        var existing = knownFields.FirstOrDefault(f => string.Equals(f, root, StringComparison.OrdinalIgnoreCase));
+        if (existing != null) return existing;
+
+        // Exclude envelope metadata keys
+        if (root is "schema" or "schemaVersion") return null;
+        return root;
     }
 
     private static double? Ratio(int numerator, int denominator)

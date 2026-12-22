@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
-import { DocumentSummary } from '../../core/models/document.model';
+import { DocumentSummary, SchemaSummaryItem } from '../../core/models/document.model';
 
 @Component({
   selector: 'app-document-list',
@@ -13,7 +13,7 @@ import { DocumentSummary } from '../../core/models/document.model';
     <div class="page-header">
       <div>
         <h2>Documents</h2>
-        <p class="subtitle">Upload PDF / EML documents and track extraction lifecycle status.</p>
+        <p class="subtitle">Upload documents across registered schemas and track extraction lifecycle status.</p>
       </div>
       <button class="btn" (click)="refresh()" [disabled]="loading()">↻ Refresh</button>
     </div>
@@ -24,7 +24,13 @@ import { DocumentSummary } from '../../core/models/document.model';
         <input type="file" accept=".pdf,.eml,.png,.jpg,.jpeg" (change)="onFileSelected($event)" />
         <label class="inline-field">
           Schema:
-          <input type="text" [ngModel]="targetSchema()" (ngModelChange)="targetSchema.set($event)" />
+          <select [ngModel]="targetSchema()" (ngModelChange)="onUploadSchemaChange($event)">
+            @for (sch of schemas(); track sch.targetSchema) {
+              <option [value]="sch.targetSchema">
+                {{ sch.targetSchema }} ({{ sch.displayName }})
+              </option>
+            }
+          </select>
         </label>
         <label class="inline-field">
           Idempotency-Key:
@@ -39,8 +45,18 @@ import { DocumentSummary } from '../../core/models/document.model';
       }
     </div>
 
-    <!-- Status Filter Pills -->
+    <!-- Schema & Status Filter Bar -->
     <div class="filter-bar">
+      <label class="inline-field schema-filter">
+        Filter Schema:
+        <select [ngModel]="selectedSchemaFilter()" (ngModelChange)="setSchemaFilter($event)">
+          <option value="">ALL SCHEMAS</option>
+          @for (sch of schemas(); track sch.targetSchema) {
+            <option [value]="sch.targetSchema">{{ sch.targetSchema }}</option>
+          }
+        </select>
+      </label>
+
       @for (st of statusFilters; track st) {
         <button
           class="filter-pill"
@@ -124,9 +140,11 @@ import { DocumentSummary } from '../../core/models/document.model';
     .upload-bar { padding: 12px 16px; margin-bottom: 12px; }
     .upload-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
     .inline-field { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); }
-    .inline-field input { padding: 5px 8px; border: 1px solid var(--border-strong); border-radius: 5px; font-size: 12px; width: 120px; }
+    .inline-field input, .inline-field select { padding: 5px 8px; border: 1px solid var(--border-strong); border-radius: 5px; font-size: 12px; background: #fff; }
+    .inline-field input { width: 130px; }
     .status-msg { margin-top: 8px; font-size: 12px; color: var(--accent); font-weight: 500; }
-    .filter-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    .filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; }
+    .schema-filter { margin-right: 8px; }
     .filter-pill { padding: 5px 12px; border-radius: 999px; border: 1px solid var(--border-strong); background: #fff; font-size: 12px; color: var(--text-secondary); }
     .filter-pill.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
     .table-card { overflow-x: auto; }
@@ -157,23 +175,65 @@ export class DocumentListComponent implements OnInit {
     'REJECTED',
   ];
 
+  schemas = signal<SchemaSummaryItem[]>([
+    {
+      targetSchema: 'SI_V1',
+      schemaVersion: '1.0',
+      displayName: 'Shipping Instruction (SI)',
+      maturity: 'STABLE',
+      enabled: true,
+      headerFieldCount: 7,
+      childGroupCount: 1,
+    },
+  ]);
+
   documents = signal<DocumentSummary[]>([]);
   loading = signal(true);
   busy = signal(false);
   selectedStatus = signal('');
+  selectedSchemaFilter = signal('');
   selectedFile = signal<File | null>(null);
   targetSchema = signal('SI_V1');
+  schemaVersion = signal('1.0');
   idempotencyKey = signal('');
   statusMsg = signal<string | null>(null);
 
   ngOnInit(): void {
+    this.loadSchemas();
     this.refresh();
+  }
+
+  loadSchemas(): void {
+    this.api.listSchemas(false).subscribe({
+      next: (res) => {
+        if (res?.schemas?.length) {
+          this.schemas.set(res.schemas);
+          const current = res.schemas.find((s) => s.targetSchema === this.targetSchema()) ?? res.schemas[0];
+          this.targetSchema.set(current.targetSchema);
+          this.schemaVersion.set(current.schemaVersion || '1.0');
+        }
+      },
+      error: () => {
+        // Keep default SI_V1 option if schemas API is temporarily unreachable
+      },
+    });
+  }
+
+  onUploadSchemaChange(schemaKey: string): void {
+    this.targetSchema.set(schemaKey);
+    const matched = this.schemas().find((s) => s.targetSchema === schemaKey);
+    this.schemaVersion.set(matched?.schemaVersion || '1.0');
   }
 
   refresh(): void {
     this.loading.set(true);
     this.api
-      .listDocuments({ status: this.selectedStatus() || undefined, page: 1, pageSize: 50 })
+      .listDocuments({
+        status: this.selectedStatus() || undefined,
+        targetSchema: this.selectedSchemaFilter() || undefined,
+        page: 1,
+        pageSize: 50,
+      })
       .subscribe({
         next: (res) => {
           this.documents.set(res.items ?? []);
@@ -188,6 +248,11 @@ export class DocumentListComponent implements OnInit {
     this.refresh();
   }
 
+  setSchemaFilter(schema: string): void {
+    this.selectedSchemaFilter.set(schema);
+    this.refresh();
+  }
+
   onFileSelected(event: Event): void {
     const input = event.target as HTMLInputElement;
     this.selectedFile.set(input.files?.[0] ?? null);
@@ -198,22 +263,24 @@ export class DocumentListComponent implements OnInit {
     if (!file) return;
     this.busy.set(true);
     this.statusMsg.set(`Uploading ${file.name}...`);
-    this.api.uploadDocument(file, this.targetSchema(), '1.0', this.idempotencyKey()).subscribe({
-      next: (res) => {
-        this.busy.set(false);
-        this.statusMsg.set(
-          res.isDuplicate
-            ? `Duplicate detected (idempotency hit): ${res.docId}`
-            : `Uploaded successfully: ${res.docId} (${res.status})`
-        );
-        this.idempotencyKey.set('');
-        this.refresh();
-      },
-      error: (err) => {
-        this.busy.set(false);
-        this.statusMsg.set(`Upload failed: ${err?.error?.error || err.message}`);
-      },
-    });
+    this.api
+      .uploadDocument(file, this.targetSchema(), this.schemaVersion(), this.idempotencyKey())
+      .subscribe({
+        next: (res) => {
+          this.busy.set(false);
+          this.statusMsg.set(
+            res.isDuplicate
+              ? `Duplicate detected (idempotency hit): ${res.docId}`
+              : `Uploaded successfully: ${res.docId} (${res.status})`
+          );
+          this.idempotencyKey.set('');
+          this.refresh();
+        },
+        error: (err) => {
+          this.busy.set(false);
+          this.statusMsg.set(`Upload failed: ${err?.error?.error || err.message}`);
+        },
+      });
   }
 
   runAction(action: 'parse' | 'extract' | 'validate' | 'retry', docId: string): void {

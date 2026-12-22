@@ -14,13 +14,82 @@ export interface ExtractionField {
   evidence: EvidenceItem[];
 }
 
+export interface ChildGroupDraft {
+  status: ExtractionFieldStatus;
+  items: Record<string, ExtractionField>[];
+  evidence: EvidenceItem[];
+}
+
+export interface GenericDraftExtraction {
+  schema: string;
+  schemaVersion: string;
+  [key: string]: any;
+}
+
+export interface SchemaFieldSpec {
+  key: string;
+  label: string;
+  description?: string | null;
+  dataType: string;
+  required: boolean;
+  regex?: string | null;
+  allowedValues?: string[] | null;
+  column?: string | null;
+  rawColumn?: string | null;
+}
+
+export interface SchemaChildGroupSpec {
+  key: string;
+  label: string;
+  targetTable?: string | null;
+  foreignKeyColumn?: string | null;
+  parentKeySource?: string | null;
+  lineNoColumn?: string | null;
+  required: boolean;
+  fields: SchemaFieldSpec[];
+}
+
+export interface SchemaHeaderSpec {
+  targetTable?: string | null;
+  fields: SchemaFieldSpec[];
+}
+
+export interface DocumentSchemaSpec {
+  targetSchema: string;
+  schemaVersion: string;
+  displayName: string;
+  description?: string | null;
+  maturity: string;
+  enabled: boolean;
+  header: SchemaHeaderSpec;
+  childGroups: SchemaChildGroupSpec[];
+}
+
+export interface SchemaSummaryItem {
+  targetSchema: string;
+  schemaVersion: string;
+  displayName: string;
+  description?: string | null;
+  maturity: string;
+  enabled: boolean;
+  headerTargetTable?: string | null;
+  headerFieldCount: number;
+  childGroupCount: number;
+}
+
+export interface SchemaListResponse {
+  registryVersion: string;
+  schemas: SchemaSummaryItem[];
+  loadErrors?: { targetSchema: string; packDirectory: string; errorMessage: string }[];
+}
+
 export interface ContainerDraftItem {
   containerNo: ExtractionField;
   isoType: ExtractionField;
   grossWeight: ExtractionField;
 }
 
-export interface SiV1DraftExtraction {
+export interface SiV1DraftExtraction extends GenericDraftExtraction {
   schema: string;
   schemaVersion: string;
   bookingNo: ExtractionField;
@@ -208,8 +277,8 @@ export interface ReviewDetailResponse {
   promptVersion?: string | null;
   receivedAt: string;
   representation?: DocumentRepresentation | null;
-  draftExtraction?: SiV1DraftExtraction | null;
-  workingExtraction?: SiV1DraftExtraction | null;
+  draftExtraction?: GenericDraftExtraction | null;
+  workingExtraction?: GenericDraftExtraction | null;
   normalizedPreview?: any;
   finalExtraction?: any;
   validationIssues: ValidationIssue[];

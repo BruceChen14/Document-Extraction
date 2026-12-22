@@ -1,30 +1,27 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using DocExtraction.Application.DTOs;
 using DocExtraction.Application.Interfaces;
+using DocExtraction.Application.SchemaSpec;
 using DocExtraction.Application.Validation;
 using DocExtraction.Domain.Validation;
 
 namespace DocExtraction.Application.Services;
 
+/// <summary>
+/// V2 Spec-Driven Deterministic Validation Engine:
+/// - Layer 1-4 (Shared Core): JSON schema structure, 4-state status consistency, Evidence Integrity & Row Alignment, Required fields.
+/// - Layer 5a (Built-in Declarative Bricks): regex, enum, number, date, weight_kg, dimension_cm, temperature_c, master_data:*, min/max, LTE/GTE/LT/GT/NEQ/REQUIRED_WHEN/UNIQUE.
+/// - Layer 5b-6 (Optional Plugin): Keyed IDocumentTypeValidator (e.g. "si_v1" for ISO 6346 & SI cross-field rules).
+/// </summary>
 public class DeterministicValidator : IDeterministicValidator
 {
-    private static readonly HashSet<string> AllowedRootProperties = new(StringComparer.Ordinal)
-    {
-        "schema", "schemaVersion", "bookingNo", "shipper", "consignee", "notifyParty",
-        "portOfLoading", "portOfDischarge", "totalGrossWeight", "containers"
-    };
-
     private static readonly HashSet<string> AllowedFieldProperties = new(StringComparer.Ordinal)
     {
         "rawValue", "status", "evidence", "origin"
     };
 
-    private static readonly HashSet<string> AllowedContainerProperties = new(StringComparer.Ordinal)
-    {
-        "containerNo", "isoType", "grossWeight"
-    };
-
-    private static readonly HashSet<string> AllowedContainersWrapperProperties = new(StringComparer.Ordinal)
+    private static readonly HashSet<string> AllowedChildGroupWrapperProperties = new(StringComparer.Ordinal)
     {
         "status", "items", "evidence", "origin"
     };
@@ -34,15 +31,33 @@ public class DeterministicValidator : IDeterministicValidator
         "PRESENT", "NOT_FOUND", "UNREADABLE", "AMBIGUOUS"
     };
 
+    private static readonly JsonSerializerOptions PrettyCamelCaseOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        WriteIndented = true
+    };
+
     private readonly IMasterDataService _masterDataService;
     private readonly IExtractionConfigProvider _configProvider;
+    private readonly ISchemaRegistry? _schemaRegistry;
+    private readonly Dictionary<string, IDocumentTypeValidator> _plugins;
 
     public DeterministicValidator(
         IMasterDataService masterDataService,
-        IExtractionConfigProvider configProvider)
+        IExtractionConfigProvider configProvider,
+        ISchemaRegistry? schemaRegistry = null,
+        IEnumerable<IDocumentTypeValidator>? typeValidators = null)
     {
         _masterDataService = masterDataService;
         _configProvider = configProvider;
+        _schemaRegistry = schemaRegistry;
+
+        var pluginList = typeValidators?.ToList() ?? new List<IDocumentTypeValidator> { new SiV1Validator() };
+        if (!pluginList.Any(p => string.Equals(p.PluginKey, SiV1Validator.Key, StringComparison.OrdinalIgnoreCase)))
+        {
+            pluginList.Add(new SiV1Validator());
+        }
+        _plugins = pluginList.ToDictionary(p => p.PluginKey, StringComparer.OrdinalIgnoreCase);
     }
 
     public ValidationResult Validate(
@@ -53,14 +68,41 @@ public class DeterministicValidator : IDeterministicValidator
         SiV1ValidationRulesConfig? rulesOverride = null,
         bool allowManualOrigin = false)
     {
-        var rules = rulesOverride ?? LoadRules(expectedSchema);
+        var spec = ResolveSpec(expectedSchema, expectedSchemaVersion);
+        if (spec == null)
+        {
+            return new ValidationResult
+            {
+                ValidatorVersion = "2.0",
+                Issues = new List<ValidationIssue>
+                {
+                    new()
+                    {
+                        ErrorCode = "SCHEMA_VALIDATION_FAILED",
+                        Severity = ValidationSeverity.BLOCKING_ERROR,
+                        FieldPath = "$.schema",
+                        RawValue = expectedSchema,
+                        Message = $"No schema specification found for '{expectedSchema}' v{expectedSchemaVersion}."
+                    }
+                }
+            };
+        }
+
+        // Preserve SI_V1 rules.json override support for V1 compatibility
+        SiV1ValidationRulesConfig? siRules = null;
+        if (string.Equals(spec.ValidatorPlugin, SiV1Validator.Key, StringComparison.OrdinalIgnoreCase))
+        {
+            siRules = rulesOverride ?? SiV1Validator.LoadRules(_configProvider, spec.TargetSchema);
+        }
+
+        var validatorVersion = siRules?.ValidatorVersion ?? (string.IsNullOrWhiteSpace(spec.ValidatorVersion) ? "2.0" : spec.ValidatorVersion);
         var result = new ValidationResult
         {
-            ValidatorVersion = rules.ValidatorVersion
+            ValidatorVersion = validatorVersion
         };
 
         // ============================================================
-        // LAYER 1: JSON / Schema Validation
+        // LAYER 1: JSON / Spec Structure Validation
         // ============================================================
         JsonDocument jsonDoc;
         try
@@ -94,10 +136,13 @@ public class DeterministicValidator : IDeterministicValidator
                 return result;
             }
 
-            // Check unknown extra properties at root
+            var allowedRootProperties = new HashSet<string>(StringComparer.Ordinal) { "schema", "schemaVersion" };
+            foreach (var f in spec.Header.Fields) allowedRootProperties.Add(f.Key);
+            foreach (var g in spec.ChildGroups) allowedRootProperties.Add(g.Key);
+
             foreach (var prop in root.EnumerateObject())
             {
-                if (!AllowedRootProperties.Contains(prop.Name))
+                if (!allowedRootProperties.Contains(prop.Name))
                 {
                     result.Issues.Add(new ValidationIssue
                     {
@@ -109,7 +154,6 @@ public class DeterministicValidator : IDeterministicValidator
                 }
             }
 
-            // Validate schema & schemaVersion
             var actualSchema = root.TryGetProperty("schema", out var schEl) && schEl.ValueKind == JsonValueKind.String
                 ? schEl.GetString()
                 : null;
@@ -144,105 +188,718 @@ public class DeterministicValidator : IDeterministicValidator
             }
 
             var blockIndex = EvidenceIntegrityValidator.BuildBlockIndex(representation);
-            var requiredSet = new HashSet<string>(rules.RequiredFields, StringComparer.OrdinalIgnoreCase);
+            HashSet<string>? overrideRequiredSet = siRules != null
+                ? new HashSet<string>(siRules.RequiredFields, StringComparer.OrdinalIgnoreCase)
+                : null;
 
-            var finalPayload = new FinalExtractionPayload
+            var normalizedData = new Dictionary<string, object?>(StringComparer.Ordinal);
+            var headerRawValues = new Dictionary<string, string?>(StringComparer.Ordinal);
+            var headerStatuses = new Dictionary<string, string>(StringComparer.Ordinal);
+            var headerNumericValues = new Dictionary<string, double?>(StringComparer.Ordinal);
+            var normalizedChildGroups = new Dictionary<string, List<Dictionary<string, object?>>>(StringComparer.Ordinal);
+            var childNumericValues = new Dictionary<string, List<Dictionary<string, double?>>>(StringComparer.Ordinal);
+            var provenanceMap = new Dictionary<string, FieldProvenance>(StringComparer.Ordinal);
+
+            // ============================================================
+            // LAYERS 2, 3, 4, 5a: Header Scalar Fields (Spec-Driven)
+            // ============================================================
+            foreach (var fieldSpec in spec.Header.Fields)
             {
-                Schema = expectedSchema,
-                SchemaVersion = expectedSchemaVersion,
-                ValidatorVersion = rules.ValidatorVersion
+                var isRequired = overrideRequiredSet != null
+                    ? overrideRequiredSet.Contains(fieldSpec.Key)
+                    : fieldSpec.Required;
+
+                var scalar = ValidateScalarField(
+                    root,
+                    fieldSpec.Key,
+                    isRequired,
+                    blockIndex,
+                    allowManualOrigin,
+                    result.Issues,
+                    provenanceMap);
+
+                headerStatuses[fieldSpec.Key] = scalar.Status;
+                headerRawValues[fieldSpec.Key] = scalar.RawValue;
+
+                ApplyFieldTypeNormalization(
+                    fieldSpec,
+                    fieldSpec.Key,
+                    scalar.Status,
+                    scalar.RawValue,
+                    normalizedData,
+                    headerNumericValues,
+                    result.Issues);
+            }
+
+            // Evaluate Declarative Header Rules (Layer 5a)
+            EvaluateDeclarativeRules(
+                spec.Header.HeaderRules,
+                pathPrefix: "",
+                statuses: headerStatuses,
+                rawValues: headerRawValues,
+                normalizedValues: normalizedData,
+                numericValues: headerNumericValues,
+                issues: result.Issues);
+
+            // ============================================================
+            // LAYERS 2, 3, 4, 5a: Child Groups (Repeating Tables)
+            // ============================================================
+            foreach (var groupSpec in spec.ChildGroups)
+            {
+                var isRequired = overrideRequiredSet != null
+                    ? overrideRequiredSet.Contains(groupSpec.Key)
+                    : groupSpec.Required;
+
+                var (rows, rowNums) = ValidateChildGroup(
+                    root,
+                    groupSpec,
+                    isRequired,
+                    blockIndex,
+                    allowManualOrigin,
+                    result.Issues,
+                    provenanceMap);
+
+                normalizedChildGroups[groupSpec.Key] = rows;
+                childNumericValues[groupSpec.Key] = rowNums;
+                normalizedData[groupSpec.Key] = rows;
+            }
+
+            // ============================================================
+            // LAYERS 5b-6: Optional Document-Type Validator Plugin
+            // ============================================================
+            if (!string.IsNullOrWhiteSpace(spec.ValidatorPlugin) &&
+                _plugins.TryGetValue(spec.ValidatorPlugin.Trim(), out var plugin))
+            {
+                var pluginCtx = new DocumentTypeValidationContext
+                {
+                    Spec = spec,
+                    DraftRoot = root,
+                    NormalizedData = normalizedData,
+                    HeaderNumericValues = headerNumericValues,
+                    NormalizedChildGroups = normalizedChildGroups,
+                    ChildNumericValues = childNumericValues,
+                    Issues = result.Issues,
+                    MasterDataService = _masterDataService,
+                    ConfigProvider = _configProvider,
+                    RulesOverride = siRules
+                };
+                plugin.Validate(pluginCtx);
+            }
+
+            var finalEnvelope = new Dictionary<string, object?>(StringComparer.Ordinal)
+            {
+                ["schema"] = expectedSchema,
+                ["schemaVersion"] = expectedSchemaVersion,
+                ["validatorVersion"] = validatorVersion,
+                ["data"] = normalizedData,
+                ["provenance"] = provenanceMap
             };
 
-            // ============================================================
-            // LAYERS 2, 3, 4: Scalar Fields (Status, Evidence, Required)
-            // ============================================================
-            var booking = ValidateScalarField(root, "bookingNo", requiredSet.Contains("bookingNo"), blockIndex, allowManualOrigin, result.Issues, finalPayload.Provenance);
-            var shipper = ValidateScalarField(root, "shipper", requiredSet.Contains("shipper"), blockIndex, allowManualOrigin, result.Issues, finalPayload.Provenance);
-            var consignee = ValidateScalarField(root, "consignee", requiredSet.Contains("consignee"), blockIndex, allowManualOrigin, result.Issues, finalPayload.Provenance);
-            var notifyParty = ValidateScalarField(root, "notifyParty", requiredSet.Contains("notifyParty"), blockIndex, allowManualOrigin, result.Issues, finalPayload.Provenance);
-            var pol = ValidateScalarField(root, "portOfLoading", requiredSet.Contains("portOfLoading"), blockIndex, allowManualOrigin, result.Issues, finalPayload.Provenance);
-            var pod = ValidateScalarField(root, "portOfDischarge", requiredSet.Contains("portOfDischarge"), blockIndex, allowManualOrigin, result.Issues, finalPayload.Provenance);
-            var totalGrossWeight = ValidateScalarField(root, "totalGrossWeight", requiredSet.Contains("totalGrossWeight"), blockIndex, allowManualOrigin, result.Issues, finalPayload.Provenance);
+            result.NormalizedFinalJson = JsonSerializer.Serialize(finalEnvelope, PrettyCamelCaseOptions);
+        }
 
-            finalPayload.Data.BookingNo = booking.RawValue?.Trim();
-            finalPayload.Data.Shipper = shipper.RawValue?.Trim();
-            finalPayload.Data.Consignee = consignee.RawValue?.Trim();
-            finalPayload.Data.NotifyParty = notifyParty.RawValue?.Trim();
+        return result;
+    }
 
-            // ============================================================
-            // LAYER 5: Port Master Data & Total Gross Weight Normalization
-            // ============================================================
-            if (pol.Status == "PRESENT" && !string.IsNullOrWhiteSpace(pol.RawValue))
+    private (List<Dictionary<string, object?>> Rows, List<Dictionary<string, double?>> RowNumerics) ValidateChildGroup(
+        JsonElement root,
+        ChildGroupSpec groupSpec,
+        bool isRequired,
+        Dictionary<string, (DocumentBlockDto Block, int? PageNum)> blockIndex,
+        bool allowManualOrigin,
+        List<ValidationIssue> issues,
+        Dictionary<string, FieldProvenance> provenanceMap)
+    {
+        var outputRows = new List<Dictionary<string, object?>>();
+        var outputRowNums = new List<Dictionary<string, double?>>();
+
+        if (!root.TryGetProperty(groupSpec.Key, out var groupEl) || groupEl.ValueKind != JsonValueKind.Object)
+        {
+            issues.Add(new ValidationIssue
             {
-                var lookup = _masterDataService.LookupPort(pol.RawValue);
-                finalPayload.Data.PortOfLoading = new NormalizedPortDto
+                ErrorCode = "SCHEMA_VALIDATION_FAILED",
+                Severity = ValidationSeverity.BLOCKING_ERROR,
+                FieldPath = groupSpec.Key,
+                Message = $"Required '{groupSpec.Key}' object is missing."
+            });
+            return (outputRows, outputRowNums);
+        }
+
+        foreach (var prop in groupEl.EnumerateObject())
+        {
+            if (!AllowedChildGroupWrapperProperties.Contains(prop.Name))
+            {
+                issues.Add(new ValidationIssue
                 {
-                    RawValue = pol.RawValue.Trim(),
-                    Unlocode = lookup.Found && !lookup.IsAmbiguous ? lookup.NormalizedCode : null
-                };
-                RecordMasterDataIssue("portOfLoading", pol.RawValue, "Port of Loading", lookup, result.Issues);
+                    ErrorCode = "SCHEMA_VALIDATION_FAILED",
+                    Severity = ValidationSeverity.BLOCKING_ERROR,
+                    FieldPath = $"{groupSpec.Key}.{prop.Name}",
+                    Message = $"Unknown property '{prop.Name}' in '{groupSpec.Key}'."
+                });
+            }
+        }
+
+        var status = groupEl.TryGetProperty("status", out var stEl) && stEl.ValueKind == JsonValueKind.String
+            ? stEl.GetString() ?? ""
+            : "";
+
+        if (!ValidStatuses.Contains(status))
+        {
+            issues.Add(new ValidationIssue
+            {
+                ErrorCode = "SCHEMA_VALIDATION_FAILED",
+                Severity = ValidationSeverity.BLOCKING_ERROR,
+                FieldPath = groupSpec.Key,
+                Message = $"Invalid status '{status}' for '{groupSpec.Key}'."
+            });
+            return (outputRows, outputRowNums);
+        }
+
+        if (!groupEl.TryGetProperty("items", out var itemsEl) || itemsEl.ValueKind != JsonValueKind.Array)
+        {
+            issues.Add(new ValidationIssue
+            {
+                ErrorCode = "SCHEMA_VALIDATION_FAILED",
+                Severity = ValidationSeverity.BLOCKING_ERROR,
+                FieldPath = $"{groupSpec.Key}.items",
+                Message = $"'{groupSpec.Key}.items' must be a JSON array."
+            });
+            return (outputRows, outputRowNums);
+        }
+
+        var itemCount = itemsEl.GetArrayLength();
+
+        if (status == "PRESENT" && itemCount == 0)
+        {
+            issues.Add(new ValidationIssue
+            {
+                ErrorCode = "INVALID_FIELD_STATUS",
+                Severity = ValidationSeverity.BLOCKING_ERROR,
+                FieldPath = groupSpec.Key,
+                Message = $"'{groupSpec.Key}' has status PRESENT but items array is empty."
+            });
+        }
+        else if (status == "NOT_FOUND" && itemCount > 0)
+        {
+            issues.Add(new ValidationIssue
+            {
+                ErrorCode = "INVALID_FIELD_STATUS",
+                Severity = ValidationSeverity.BLOCKING_ERROR,
+                FieldPath = groupSpec.Key,
+                Message = $"'{groupSpec.Key}' has status NOT_FOUND but items array is non-empty."
+            });
+        }
+        else if (status is "AMBIGUOUS" or "UNREADABLE")
+        {
+            issues.Add(new ValidationIssue
+            {
+                ErrorCode = status == "AMBIGUOUS" ? "FIELD_AMBIGUOUS" : "FIELD_UNREADABLE",
+                Severity = ValidationSeverity.BLOCKING_ERROR,
+                FieldPath = groupSpec.Key,
+                Message = $"'{groupSpec.Key}' has status {status} and requires human review."
+            });
+        }
+
+        if (isRequired && (status != "PRESENT" || itemCount == 0))
+        {
+            issues.Add(new ValidationIssue
+            {
+                ErrorCode = "MISSING_REQUIRED_FIELD",
+                Severity = ValidationSeverity.BLOCKING_ERROR,
+                FieldPath = groupSpec.Key,
+                Message = $"At least one item in '{groupSpec.Key}' is required."
+            });
+        }
+
+        var allowedItemProps = new HashSet<string>(groupSpec.Fields.Select(f => f.Key), StringComparer.Ordinal);
+        int idx = 0;
+
+        foreach (var itemEl in itemsEl.EnumerateArray())
+        {
+            var itemPath = $"{groupSpec.Key}.items[{idx}]";
+            if (itemEl.ValueKind != JsonValueKind.Object)
+            {
+                issues.Add(new ValidationIssue
+                {
+                    ErrorCode = "SCHEMA_VALIDATION_FAILED",
+                    Severity = ValidationSeverity.BLOCKING_ERROR,
+                    FieldPath = itemPath,
+                    Message = $"Item at index {idx} in '{groupSpec.Key}' must be an object."
+                });
+                idx++;
+                continue;
             }
 
-            if (pod.Status == "PRESENT" && !string.IsNullOrWhiteSpace(pod.RawValue))
+            foreach (var prop in itemEl.EnumerateObject())
             {
-                var lookup = _masterDataService.LookupPort(pod.RawValue);
-                finalPayload.Data.PortOfDischarge = new NormalizedPortDto
+                if (!allowedItemProps.Contains(prop.Name))
                 {
-                    RawValue = pod.RawValue.Trim(),
-                    Unlocode = lookup.Found && !lookup.IsAmbiguous ? lookup.NormalizedCode : null
-                };
-                RecordMasterDataIssue("portOfDischarge", pod.RawValue, "Port of Discharge", lookup, result.Issues);
-            }
-
-            if (totalGrossWeight.Status == "PRESENT" && !string.IsNullOrWhiteSpace(totalGrossWeight.RawValue))
-            {
-                finalPayload.Data.TotalGrossWeightRaw = totalGrossWeight.RawValue.Trim();
-                var parsedWt = WeightParser.Parse(totalGrossWeight.RawValue);
-                if (parsedWt.Success)
-                {
-                    finalPayload.Data.TotalGrossWeightKg = parsedWt.WeightKg;
-                }
-                else
-                {
-                    result.Issues.Add(new ValidationIssue
+                    issues.Add(new ValidationIssue
                     {
-                        ErrorCode = "INVALID_FORMAT_OR_CHECKSUM",
+                        ErrorCode = "SCHEMA_VALIDATION_FAILED",
                         Severity = ValidationSeverity.BLOCKING_ERROR,
-                        FieldPath = "totalGrossWeight",
-                        RawValue = totalGrossWeight.RawValue,
-                        Message = parsedWt.ErrorMessage ?? "Invalid total gross weight."
+                        FieldPath = $"{itemPath}.{prop.Name}",
+                        Message = $"Unknown property '{prop.Name}' in '{groupSpec.Key}' item."
                     });
                 }
             }
 
-            // ============================================================
-            // LAYERS 2-5: Containers Array
-            // ============================================================
-            ValidateContainers(
-                root,
-                requiredSet.Contains("containers"),
-                rules.CrossFieldRules,
-                blockIndex,
-                allowManualOrigin,
-                result.Issues,
-                finalPayload.Data.Containers,
-                finalPayload.Provenance);
+            var rowNormalized = new Dictionary<string, object?>(StringComparer.Ordinal);
+            var rowNumerics = new Dictionary<string, double?>(StringComparer.Ordinal);
+            var rowStatuses = new Dictionary<string, string>(StringComparer.Ordinal);
+            var rowRaws = new Dictionary<string, string?>(StringComparer.Ordinal);
+            var rowMatchedBlocks = new List<DocumentBlockDto>();
 
-            // ============================================================
-            // LAYER 6: Cross-Field Business Rules (Config-Driven Only!)
-            // ============================================================
-            ApplyCrossFieldRules(rules.CrossFieldRules, finalPayload.Data, result.Issues);
+            foreach (var subField in groupSpec.Fields)
+            {
+                var subPath = $"{itemPath}.{subField.Key}";
+                var scalar = ValidateScalarField(
+                    itemEl,
+                    subField.Key,
+                    subField.Required,
+                    blockIndex,
+                    allowManualOrigin,
+                    issues,
+                    provenanceMap,
+                    subPath);
 
-            result.NormalizedFinalJson = JsonSerializer.Serialize(
-                finalPayload,
-                new JsonSerializerOptions
+                rowStatuses[subField.Key] = scalar.Status;
+                rowRaws[subField.Key] = scalar.RawValue;
+                if (scalar.Outcome?.MatchedBlocks != null)
                 {
-                    PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-                    WriteIndented = true
-                });
+                    rowMatchedBlocks.AddRange(scalar.Outcome.MatchedBlocks);
+                }
+
+                ApplyFieldTypeNormalization(
+                    subField,
+                    subPath,
+                    scalar.Status,
+                    scalar.RawValue,
+                    rowNormalized,
+                    rowNumerics,
+                    issues);
+            }
+
+            // Layer 3 #6: Generic same-table row alignment check across all fields in this row
+            EvidenceIntegrityValidator.ValidateRowAlignment(groupSpec.Key, idx, rowMatchedBlocks, issues);
+
+            // Layer 5a: Declarative Row Rules (LTE, GTE, LT, GT, NEQ, REQUIRED_WHEN)
+            EvaluateDeclarativeRules(
+                groupSpec.RowRules,
+                pathPrefix: $"{itemPath}.",
+                statuses: rowStatuses,
+                rawValues: rowRaws,
+                normalizedValues: rowNormalized,
+                numericValues: rowNumerics,
+                issues: issues);
+
+            outputRows.Add(rowNormalized);
+            outputRowNums.Add(rowNumerics);
+            idx++;
         }
 
-        return result;
+        // Group-level UNIQUE rules across items
+        foreach (var rule in groupSpec.RowRules.Where(r => string.Equals(r.Type, "UNIQUE", StringComparison.OrdinalIgnoreCase)))
+        {
+            var fieldKey = rule.Field ?? rule.Left;
+            if (string.IsNullOrWhiteSpace(fieldKey)) continue;
+
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < outputRows.Count; i++)
+            {
+                var val = outputRows[i].TryGetValue(fieldKey, out var obj) ? obj?.ToString()?.Trim() : null;
+                if (string.IsNullOrWhiteSpace(val)) continue;
+                if (!seen.Add(val))
+                {
+                    issues.Add(new ValidationIssue
+                    {
+                        ErrorCode = "CROSS_FIELD_MISMATCH",
+                        Severity = ParseSeverity(rule.Severity),
+                        FieldPath = $"{groupSpec.Key}.items[{i}].{fieldKey}",
+                        RawValue = val,
+                        Message = rule.Message ?? $"Duplicate value '{val}' detected in '{groupSpec.Key}.{fieldKey}'."
+                    });
+                }
+            }
+        }
+
+        return (outputRows, outputRowNums);
+    }
+
+    private void ApplyFieldTypeNormalization(
+        FieldSpec fieldSpec,
+        string fieldPath,
+        string status,
+        string? rawValue,
+        Dictionary<string, object?> targetDict,
+        Dictionary<string, double?> numericDict,
+        List<ValidationIssue> issues)
+    {
+        var dataType = (fieldSpec.DataType ?? "string").Trim().ToLowerInvariant();
+
+        if (status != "PRESENT" || string.IsNullOrWhiteSpace(rawValue))
+        {
+            // Ensure stable keys in normalized payload
+            if (dataType == "weight_kg")
+            {
+                targetDict[$"{fieldSpec.Key}Kg"] = null;
+                targetDict[$"{fieldSpec.Key}Raw"] = null;
+            }
+            else if (dataType == "dimension_cm")
+            {
+                targetDict[$"{fieldSpec.Key}Cm"] = null;
+                targetDict[$"{fieldSpec.Key}Raw"] = null;
+            }
+            else if (dataType == "temperature_c")
+            {
+                targetDict[$"{fieldSpec.Key}C"] = null;
+                targetDict[$"{fieldSpec.Key}Raw"] = null;
+            }
+            else if (dataType.StartsWith("master_data:", StringComparison.Ordinal) && dataType != "master_data:ports")
+            {
+                targetDict[fieldSpec.Key] = null;
+                targetDict[$"{fieldSpec.Key}Raw"] = null;
+            }
+            else
+            {
+                targetDict[fieldSpec.Key] = null;
+            }
+            numericDict[fieldSpec.Key] = null;
+            return;
+        }
+
+        var trimmed = rawValue.Trim();
+
+        // Declarative Regex constraint (applies to any field when configured)
+        if (!string.IsNullOrWhiteSpace(fieldSpec.Regex))
+        {
+            if (!Regex.IsMatch(trimmed, fieldSpec.Regex, RegexOptions.IgnoreCase))
+            {
+                issues.Add(new ValidationIssue
+                {
+                    ErrorCode = "INVALID_FORMAT_OR_CHECKSUM",
+                    Severity = ValidationSeverity.BLOCKING_ERROR,
+                    FieldPath = fieldPath,
+                    RawValue = trimmed,
+                    Message = $"{fieldSpec.Label} '{trimmed}' does not match required pattern '{fieldSpec.Regex}'."
+                });
+            }
+        }
+
+        if (dataType == "weight_kg")
+        {
+            targetDict[$"{fieldSpec.Key}Raw"] = trimmed;
+            var wt = WeightParser.Parse(trimmed);
+            if (wt.Success && wt.WeightKg.HasValue)
+            {
+                targetDict[$"{fieldSpec.Key}Kg"] = wt.WeightKg.Value;
+                numericDict[fieldSpec.Key] = wt.WeightKg.Value;
+                CheckNumericBounds(fieldSpec, fieldPath, trimmed, wt.WeightKg.Value, issues);
+            }
+            else
+            {
+                targetDict[$"{fieldSpec.Key}Kg"] = null;
+                numericDict[fieldSpec.Key] = null;
+                issues.Add(new ValidationIssue
+                {
+                    ErrorCode = "INVALID_FORMAT_OR_CHECKSUM",
+                    Severity = ValidationSeverity.BLOCKING_ERROR,
+                    FieldPath = fieldPath,
+                    RawValue = trimmed,
+                    Message = wt.ErrorMessage ?? $"Invalid weight value '{trimmed}'."
+                });
+            }
+        }
+        else if (dataType == "dimension_cm")
+        {
+            targetDict[$"{fieldSpec.Key}Raw"] = trimmed;
+            var dim = BuiltInValueParsers.ParseDimensionCm(trimmed);
+            if (dim.Success && dim.Value.HasValue)
+            {
+                targetDict[$"{fieldSpec.Key}Cm"] = dim.Value.Value;
+                numericDict[fieldSpec.Key] = dim.Value.Value;
+                CheckNumericBounds(fieldSpec, fieldPath, trimmed, dim.Value.Value, issues);
+            }
+            else
+            {
+                targetDict[$"{fieldSpec.Key}Cm"] = null;
+                numericDict[fieldSpec.Key] = null;
+                issues.Add(new ValidationIssue
+                {
+                    ErrorCode = "INVALID_FORMAT_OR_CHECKSUM",
+                    Severity = ValidationSeverity.BLOCKING_ERROR,
+                    FieldPath = fieldPath,
+                    RawValue = trimmed,
+                    Message = dim.ErrorMessage ?? $"Invalid dimension value '{trimmed}'."
+                });
+            }
+        }
+        else if (dataType == "temperature_c")
+        {
+            targetDict[$"{fieldSpec.Key}Raw"] = trimmed;
+            var temp = BuiltInValueParsers.ParseTemperatureC(trimmed);
+            if (temp.Success && temp.Value.HasValue)
+            {
+                targetDict[$"{fieldSpec.Key}C"] = temp.Value.Value;
+                numericDict[fieldSpec.Key] = temp.Value.Value;
+                CheckNumericBounds(fieldSpec, fieldPath, trimmed, temp.Value.Value, issues);
+            }
+            else
+            {
+                targetDict[$"{fieldSpec.Key}C"] = null;
+                numericDict[fieldSpec.Key] = null;
+                issues.Add(new ValidationIssue
+                {
+                    ErrorCode = "INVALID_FORMAT_OR_CHECKSUM",
+                    Severity = ValidationSeverity.BLOCKING_ERROR,
+                    FieldPath = fieldPath,
+                    RawValue = trimmed,
+                    Message = temp.ErrorMessage ?? $"Invalid temperature value '{trimmed}'."
+                });
+            }
+        }
+        else if (dataType == "number")
+        {
+            var num = BuiltInValueParsers.ParseNumber(trimmed);
+            if (num.Success && num.Value.HasValue)
+            {
+                targetDict[fieldSpec.Key] = num.Value.Value;
+                numericDict[fieldSpec.Key] = num.Value.Value;
+                CheckNumericBounds(fieldSpec, fieldPath, trimmed, num.Value.Value, issues);
+            }
+            else
+            {
+                targetDict[fieldSpec.Key] = null;
+                numericDict[fieldSpec.Key] = null;
+                issues.Add(new ValidationIssue
+                {
+                    ErrorCode = "INVALID_FORMAT_OR_CHECKSUM",
+                    Severity = ValidationSeverity.BLOCKING_ERROR,
+                    FieldPath = fieldPath,
+                    RawValue = trimmed,
+                    Message = num.ErrorMessage ?? $"Invalid numeric value '{trimmed}'."
+                });
+            }
+        }
+        else if (dataType == "date")
+        {
+            var dt = BuiltInValueParsers.ParseDate(trimmed);
+            if (dt.Success && !string.IsNullOrWhiteSpace(dt.IsoDate))
+            {
+                targetDict[fieldSpec.Key] = dt.IsoDate;
+            }
+            else
+            {
+                targetDict[fieldSpec.Key] = null;
+                issues.Add(new ValidationIssue
+                {
+                    ErrorCode = "INVALID_FORMAT_OR_CHECKSUM",
+                    Severity = ValidationSeverity.BLOCKING_ERROR,
+                    FieldPath = fieldPath,
+                    RawValue = trimmed,
+                    Message = dt.ErrorMessage ?? $"Invalid date value '{trimmed}'."
+                });
+            }
+            numericDict[fieldSpec.Key] = null;
+        }
+        else if (dataType == "enum")
+        {
+            var allowed = fieldSpec.AllowedValues ?? new List<string>();
+            var matched = allowed.FirstOrDefault(a => string.Equals(a, trimmed, StringComparison.OrdinalIgnoreCase));
+            if (matched != null)
+            {
+                targetDict[fieldSpec.Key] = matched;
+            }
+            else
+            {
+                targetDict[fieldSpec.Key] = trimmed;
+                issues.Add(new ValidationIssue
+                {
+                    ErrorCode = "INVALID_FORMAT_OR_CHECKSUM",
+                    Severity = ValidationSeverity.BLOCKING_ERROR,
+                    FieldPath = fieldPath,
+                    RawValue = trimmed,
+                    Message = $"{fieldSpec.Label} '{trimmed}' is not in allowed values [{string.Join(", ", allowed)}]."
+                });
+            }
+            numericDict[fieldSpec.Key] = null;
+        }
+        else if (dataType == "master_data:ports")
+        {
+            var lookup = _masterDataService.LookupPort(trimmed);
+            targetDict[fieldSpec.Key] = new NormalizedPortDto
+            {
+                RawValue = trimmed,
+                Unlocode = lookup.Found && !lookup.IsAmbiguous ? lookup.NormalizedCode : null
+            };
+            RecordMasterDataIssue(fieldPath, trimmed, fieldSpec.Label, lookup, issues);
+            numericDict[fieldSpec.Key] = null;
+        }
+        else if (dataType.StartsWith("master_data:", StringComparison.Ordinal))
+        {
+            var dictName = dataType["master_data:".Length..];
+            var lookup = _masterDataService.Lookup(dictName, trimmed);
+            targetDict[$"{fieldSpec.Key}Raw"] = trimmed;
+            targetDict[fieldSpec.Key] = lookup.Found && !lookup.IsAmbiguous ? lookup.NormalizedCode : null;
+            RecordMasterDataIssue(fieldPath, trimmed, fieldSpec.Label, lookup, issues);
+            numericDict[fieldSpec.Key] = null;
+        }
+        else
+        {
+            // Default: string
+            targetDict[fieldSpec.Key] = trimmed;
+            numericDict[fieldSpec.Key] = null;
+        }
+    }
+
+    private static void CheckNumericBounds(
+        FieldSpec fieldSpec,
+        string fieldPath,
+        string rawValue,
+        double value,
+        List<ValidationIssue> issues)
+    {
+        if (fieldSpec.MinValue.HasValue && value < fieldSpec.MinValue.Value)
+        {
+            issues.Add(new ValidationIssue
+            {
+                ErrorCode = "CROSS_FIELD_MISMATCH",
+                Severity = ValidationSeverity.BLOCKING_ERROR,
+                FieldPath = fieldPath,
+                RawValue = rawValue,
+                Message = $"{fieldSpec.Label} ({value}) is below minimum allowed value {fieldSpec.MinValue.Value}."
+            });
+        }
+
+        if (fieldSpec.MaxValue.HasValue && value > fieldSpec.MaxValue.Value)
+        {
+            issues.Add(new ValidationIssue
+            {
+                ErrorCode = "CROSS_FIELD_MISMATCH",
+                Severity = ValidationSeverity.BLOCKING_ERROR,
+                FieldPath = fieldPath,
+                RawValue = rawValue,
+                Message = $"{fieldSpec.Label} ({value}) exceeds maximum allowed value {fieldSpec.MaxValue.Value}."
+            });
+        }
+    }
+
+    private static void EvaluateDeclarativeRules(
+        IReadOnlyList<DeclarativeRuleSpec> rules,
+        string pathPrefix,
+        Dictionary<string, string> statuses,
+        Dictionary<string, string?> rawValues,
+        Dictionary<string, object?> normalizedValues,
+        Dictionary<string, double?> numericValues,
+        List<ValidationIssue> issues)
+    {
+        foreach (var rule in rules)
+        {
+            var type = (rule.Type ?? "").Trim().ToUpperInvariant();
+            var severity = ParseSeverity(rule.Severity);
+
+            if (type is "LTE" or "GTE" or "LT" or "GT")
+            {
+                if (string.IsNullOrWhiteSpace(rule.Left) || string.IsNullOrWhiteSpace(rule.Right)) continue;
+                if (!numericValues.TryGetValue(rule.Left, out var leftVal) || !leftVal.HasValue) continue;
+                if (!numericValues.TryGetValue(rule.Right, out var rightVal) || !rightVal.HasValue) continue;
+
+                var ok = type switch
+                {
+                    "LTE" => leftVal.Value <= rightVal.Value + 0.0001,
+                    "GTE" => leftVal.Value >= rightVal.Value - 0.0001,
+                    "LT" => leftVal.Value < rightVal.Value,
+                    "GT" => leftVal.Value > rightVal.Value,
+                    _ => true
+                };
+
+                if (!ok)
+                {
+                    issues.Add(new ValidationIssue
+                    {
+                        ErrorCode = "CROSS_FIELD_MISMATCH",
+                        Severity = severity,
+                        FieldPath = $"{pathPrefix}{rule.Left}",
+                        RawValue = rawValues.GetValueOrDefault(rule.Left),
+                        Message = rule.Message ?? $"Rule {type} failed: {rule.Left} ({leftVal.Value}) vs {rule.Right} ({rightVal.Value})."
+                    });
+                }
+            }
+            else if (type == "NEQ")
+            {
+                if (string.IsNullOrWhiteSpace(rule.Left) || string.IsNullOrWhiteSpace(rule.Right)) continue;
+                var lv = ExtractComparableString(normalizedValues, rawValues, rule.Left);
+                var rv = ExtractComparableString(normalizedValues, rawValues, rule.Right);
+                if (!string.IsNullOrWhiteSpace(lv) && !string.IsNullOrWhiteSpace(rv) &&
+                    string.Equals(lv, rv, StringComparison.OrdinalIgnoreCase))
+                {
+                    issues.Add(new ValidationIssue
+                    {
+                        ErrorCode = "CROSS_FIELD_MISMATCH",
+                        Severity = severity,
+                        FieldPath = $"{pathPrefix}{rule.Right}",
+                        RawValue = rawValues.GetValueOrDefault(rule.Right),
+                        Message = rule.Message ?? $"'{rule.Left}' and '{rule.Right}' must not have the same value ('{lv}')."
+                    });
+                }
+            }
+            else if (type == "REQUIRED_WHEN")
+            {
+                if (string.IsNullOrWhiteSpace(rule.Field) || string.IsNullOrWhiteSpace(rule.WhenField)) continue;
+                var triggerVal = ExtractComparableString(normalizedValues, rawValues, rule.WhenField);
+                if (string.IsNullOrWhiteSpace(triggerVal)) continue;
+
+                var matched = false;
+                if (!string.IsNullOrWhiteSpace(rule.WhenEquals) &&
+                    string.Equals(triggerVal, rule.WhenEquals.Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    matched = true;
+                }
+                else if (rule.WhenValues != null &&
+                         rule.WhenValues.Any(v => string.Equals(triggerVal, v.Trim(), StringComparison.OrdinalIgnoreCase)))
+                {
+                    matched = true;
+                }
+
+                if (matched)
+                {
+                    var targetStatus = statuses.GetValueOrDefault(rule.Field);
+                    if (!string.Equals(targetStatus, "PRESENT", StringComparison.Ordinal))
+                    {
+                        issues.Add(new ValidationIssue
+                        {
+                            ErrorCode = "MISSING_REQUIRED_FIELD",
+                            Severity = severity,
+                            FieldPath = $"{pathPrefix}{rule.Field}",
+                            Message = rule.Message ?? $"Field '{rule.Field}' is required when '{rule.WhenField}' is '{triggerVal}'."
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    private static string? ExtractComparableString(
+        Dictionary<string, object?> normalizedValues,
+        Dictionary<string, string?> rawValues,
+        string key)
+    {
+        if (normalizedValues.TryGetValue(key, out var obj) && obj != null)
+        {
+            if (obj is NormalizedPortDto port)
+            {
+                return port.Unlocode ?? port.RawValue;
+            }
+            return obj.ToString()?.Trim();
+        }
+        return rawValues.GetValueOrDefault(key)?.Trim();
+    }
+
+    private static ValidationSeverity ParseSeverity(string? severity)
+    {
+        return string.Equals(severity, "WARNING", StringComparison.OrdinalIgnoreCase)
+            ? ValidationSeverity.WARNING
+            : ValidationSeverity.BLOCKING_ERROR;
     }
 
     private (string Status, string? RawValue, EvidenceValidationOutcome? Outcome) ValidateScalarField(
@@ -438,294 +1095,6 @@ public class DeterministicValidator : IDeterministicValidator
         return (status, rawValue, outcome);
     }
 
-    private void ValidateContainers(
-        JsonElement root,
-        bool isRequired,
-        CrossFieldRulesConfig crossRules,
-        Dictionary<string, (DocumentBlockDto Block, int? PageNum)> blockIndex,
-        bool allowManualOrigin,
-        List<ValidationIssue> issues,
-        List<NormalizedContainerDto> outputContainers,
-        Dictionary<string, FieldProvenance> provenanceMap)
-    {
-        if (!root.TryGetProperty("containers", out var containersEl) || containersEl.ValueKind != JsonValueKind.Object)
-        {
-            issues.Add(new ValidationIssue
-            {
-                ErrorCode = "SCHEMA_VALIDATION_FAILED",
-                Severity = ValidationSeverity.BLOCKING_ERROR,
-                FieldPath = "containers",
-                Message = "Required 'containers' object is missing."
-            });
-            return;
-        }
-
-        foreach (var prop in containersEl.EnumerateObject())
-        {
-            if (!AllowedContainersWrapperProperties.Contains(prop.Name))
-            {
-                issues.Add(new ValidationIssue
-                {
-                    ErrorCode = "SCHEMA_VALIDATION_FAILED",
-                    Severity = ValidationSeverity.BLOCKING_ERROR,
-                    FieldPath = $"containers.{prop.Name}",
-                    Message = $"Unknown property '{prop.Name}' in 'containers'."
-                });
-            }
-        }
-
-        var status = containersEl.TryGetProperty("status", out var stEl) && stEl.ValueKind == JsonValueKind.String
-            ? stEl.GetString() ?? ""
-            : "";
-
-        if (!ValidStatuses.Contains(status))
-        {
-            issues.Add(new ValidationIssue
-            {
-                ErrorCode = "SCHEMA_VALIDATION_FAILED",
-                Severity = ValidationSeverity.BLOCKING_ERROR,
-                FieldPath = "containers",
-                Message = $"Invalid status '{status}' for 'containers'."
-            });
-            return;
-        }
-
-        if (!containersEl.TryGetProperty("items", out var itemsEl) || itemsEl.ValueKind != JsonValueKind.Array)
-        {
-            issues.Add(new ValidationIssue
-            {
-                ErrorCode = "SCHEMA_VALIDATION_FAILED",
-                Severity = ValidationSeverity.BLOCKING_ERROR,
-                FieldPath = "containers.items",
-                Message = "'containers.items' must be a JSON array."
-            });
-            return;
-        }
-
-        var itemCount = itemsEl.GetArrayLength();
-
-        if (status == "PRESENT" && itemCount == 0)
-        {
-            issues.Add(new ValidationIssue
-            {
-                ErrorCode = "INVALID_FIELD_STATUS",
-                Severity = ValidationSeverity.BLOCKING_ERROR,
-                FieldPath = "containers",
-                Message = "'containers' has status PRESENT but items array is empty."
-            });
-        }
-        else if (status == "NOT_FOUND" && itemCount > 0)
-        {
-            issues.Add(new ValidationIssue
-            {
-                ErrorCode = "INVALID_FIELD_STATUS",
-                Severity = ValidationSeverity.BLOCKING_ERROR,
-                FieldPath = "containers",
-                Message = "'containers' has status NOT_FOUND but items array is non-empty."
-            });
-        }
-        else if (status is "AMBIGUOUS" or "UNREADABLE")
-        {
-            issues.Add(new ValidationIssue
-            {
-                ErrorCode = status == "AMBIGUOUS" ? "FIELD_AMBIGUOUS" : "FIELD_UNREADABLE",
-                Severity = ValidationSeverity.BLOCKING_ERROR,
-                FieldPath = "containers",
-                Message = $"'containers' has status {status} and requires human review."
-            });
-        }
-
-        if (isRequired && (status != "PRESENT" || itemCount == 0))
-        {
-            issues.Add(new ValidationIssue
-            {
-                ErrorCode = "MISSING_REQUIRED_FIELD",
-                Severity = ValidationSeverity.BLOCKING_ERROR,
-                FieldPath = "containers",
-                Message = "At least one container is required."
-            });
-        }
-
-        int idx = 0;
-        foreach (var itemEl in itemsEl.EnumerateArray())
-        {
-            var itemPath = $"containers.items[{idx}]";
-            if (itemEl.ValueKind != JsonValueKind.Object)
-            {
-                issues.Add(new ValidationIssue
-                {
-                    ErrorCode = "SCHEMA_VALIDATION_FAILED",
-                    Severity = ValidationSeverity.BLOCKING_ERROR,
-                    FieldPath = itemPath,
-                    Message = $"Container item at index {idx} must be an object."
-                });
-                idx++;
-                continue;
-            }
-
-            foreach (var prop in itemEl.EnumerateObject())
-            {
-                if (!AllowedContainerProperties.Contains(prop.Name))
-                {
-                    issues.Add(new ValidationIssue
-                    {
-                        ErrorCode = "SCHEMA_VALIDATION_FAILED",
-                        Severity = ValidationSeverity.BLOCKING_ERROR,
-                        FieldPath = $"{itemPath}.{prop.Name}",
-                        Message = $"Unknown property '{prop.Name}' in container item."
-                    });
-                }
-            }
-
-            var cNo = ValidateScalarField(itemEl, "containerNo", isRequired: true, blockIndex, allowManualOrigin, issues, provenanceMap, $"{itemPath}.containerNo");
-            var iso = ValidateScalarField(itemEl, "isoType", isRequired: false, blockIndex, allowManualOrigin, issues, provenanceMap, $"{itemPath}.isoType");
-            var wt = ValidateScalarField(itemEl, "grossWeight", isRequired: false, blockIndex, allowManualOrigin, issues, provenanceMap, $"{itemPath}.grossWeight");
-
-            // Layer 3 #6: Same-table row alignment check
-            EvidenceIntegrityValidator.ValidateContainerRowAlignment(
-                idx,
-                cNo.Outcome?.MatchedBlocks ?? Enumerable.Empty<DocumentBlockDto>(),
-                iso.Outcome?.MatchedBlocks ?? Enumerable.Empty<DocumentBlockDto>(),
-                wt.Outcome?.MatchedBlocks ?? Enumerable.Empty<DocumentBlockDto>(),
-                issues);
-
-            var normalizedContainer = new NormalizedContainerDto();
-
-            // Layer 5: ISO 6346 Container Check Digit
-            if (cNo.Status == "PRESENT" && !string.IsNullOrWhiteSpace(cNo.RawValue))
-            {
-                var check = Iso6346ContainerValidator.Validate(cNo.RawValue);
-                normalizedContainer.ContainerNo = check.Normalized;
-                if (!check.IsValid)
-                {
-                    issues.Add(new ValidationIssue
-                    {
-                        ErrorCode = "INVALID_FORMAT_OR_CHECKSUM",
-                        Severity = ValidationSeverity.BLOCKING_ERROR,
-                        FieldPath = $"{itemPath}.containerNo",
-                        RawValue = cNo.RawValue,
-                        Message = check.ErrorMessage ?? "Invalid container number."
-                    });
-                }
-            }
-
-            // Layer 5: ISO Container Type Master Data lookup
-            if (iso.Status == "PRESENT" && !string.IsNullOrWhiteSpace(iso.RawValue))
-            {
-                normalizedContainer.IsoTypeRaw = iso.RawValue.Trim();
-                var typeLookup = _masterDataService.LookupContainerType(iso.RawValue);
-                if (typeLookup.Found && !typeLookup.IsAmbiguous)
-                {
-                    normalizedContainer.IsoType = typeLookup.NormalizedCode;
-                }
-                else
-                {
-                    RecordMasterDataIssue($"{itemPath}.isoType", iso.RawValue, "Container Type", typeLookup, issues);
-                }
-            }
-
-            // Layer 5: Container Gross Weight parser
-            if (wt.Status == "PRESENT" && !string.IsNullOrWhiteSpace(wt.RawValue))
-            {
-                normalizedContainer.GrossWeightRaw = wt.RawValue.Trim();
-                var wtRes = WeightParser.Parse(wt.RawValue);
-                if (wtRes.Success)
-                {
-                    normalizedContainer.GrossWeightKg = wtRes.WeightKg;
-                    if (crossRules.MaxContainerWeightKg.HasValue && wtRes.WeightKg > crossRules.MaxContainerWeightKg.Value)
-                    {
-                        issues.Add(new ValidationIssue
-                        {
-                            ErrorCode = "CROSS_FIELD_MISMATCH",
-                            Severity = ValidationSeverity.BLOCKING_ERROR,
-                            FieldPath = $"{itemPath}.grossWeight",
-                            RawValue = wt.RawValue,
-                            Message = $"Container weight {wtRes.WeightKg} kg exceeds configured max {crossRules.MaxContainerWeightKg.Value} kg."
-                        });
-                    }
-                }
-                else
-                {
-                    issues.Add(new ValidationIssue
-                    {
-                        ErrorCode = "INVALID_FORMAT_OR_CHECKSUM",
-                        Severity = ValidationSeverity.BLOCKING_ERROR,
-                        FieldPath = $"{itemPath}.grossWeight",
-                        RawValue = wt.RawValue,
-                        Message = wtRes.ErrorMessage ?? "Invalid container gross weight."
-                    });
-                }
-            }
-
-            outputContainers.Add(normalizedContainer);
-            idx++;
-        }
-    }
-
-    private static void ApplyCrossFieldRules(
-        CrossFieldRulesConfig rules,
-        SiV1NormalizedData data,
-        List<ValidationIssue> issues)
-    {
-        // Rule 1: Duplicate Container Numbers (Blocking Error by default per Spec 7.7)
-        if (rules.CheckDuplicateContainerNo && data.Containers.Count > 1)
-        {
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            for (int i = 0; i < data.Containers.Count; i++)
-            {
-                var cNo = data.Containers[i].ContainerNo;
-                if (string.IsNullOrWhiteSpace(cNo)) continue;
-                if (!seen.Add(cNo))
-                {
-                    issues.Add(new ValidationIssue
-                    {
-                        ErrorCode = "CROSS_FIELD_MISMATCH",
-                        Severity = ValidationSeverity.BLOCKING_ERROR,
-                        FieldPath = $"containers.items[{i}].containerNo",
-                        RawValue = cNo,
-                        Message = $"Duplicate container number '{cNo}' detected."
-                    });
-                }
-            }
-        }
-
-        // Rule 2: POL != POD (ONLY when explicitly enabled in config per Spec 7.7)
-        if (rules.RequirePolNotEqualPod &&
-            !string.IsNullOrWhiteSpace(data.PortOfLoading?.Unlocode) &&
-            !string.IsNullOrWhiteSpace(data.PortOfDischarge?.Unlocode) &&
-            string.Equals(data.PortOfLoading.Unlocode, data.PortOfDischarge.Unlocode, StringComparison.OrdinalIgnoreCase))
-        {
-            issues.Add(new ValidationIssue
-            {
-                ErrorCode = "CROSS_FIELD_MISMATCH",
-                Severity = ValidationSeverity.BLOCKING_ERROR,
-                FieldPath = "portOfDischarge",
-                RawValue = data.PortOfDischarge.RawValue,
-                Message = $"Port of Loading and Port of Discharge resolve to identical UN/LOCODE '{data.PortOfLoading.Unlocode}'."
-            });
-        }
-
-        // Rule 3: TotalGrossWeight == Sum(containers.grossWeightKg) (ONLY when explicitly enabled in config per Spec 7.7)
-        if (rules.RequireTotalGrossWeightMatchesSum &&
-            data.TotalGrossWeightKg.HasValue &&
-            data.Containers.Count > 0 &&
-            data.Containers.All(c => c.GrossWeightKg.HasValue))
-        {
-            var sum = data.Containers.Sum(c => c.GrossWeightKg!.Value);
-            if (Math.Abs(sum - data.TotalGrossWeightKg.Value) > rules.TotalWeightToleranceKg)
-            {
-                issues.Add(new ValidationIssue
-                {
-                    ErrorCode = "CROSS_FIELD_MISMATCH",
-                    Severity = ValidationSeverity.BLOCKING_ERROR,
-                    FieldPath = "totalGrossWeight",
-                    RawValue = data.TotalGrossWeightRaw,
-                    Message = $"TotalGrossWeight ({data.TotalGrossWeightKg.Value} kg) does not equal sum of container weights ({sum} kg)."
-                });
-            }
-        }
-    }
-
     private static void RecordMasterDataIssue(
         string fieldPath,
         string rawValue,
@@ -809,17 +1178,66 @@ public class DeterministicValidator : IDeterministicValidator
         return list;
     }
 
-    private SiV1ValidationRulesConfig LoadRules(string targetSchema)
+    private DocumentSchemaSpec? ResolveSpec(string expectedSchema, string expectedSchemaVersion)
     {
-        var json = _configProvider.LoadValidationRulesJson(targetSchema);
-        if (string.IsNullOrWhiteSpace(json))
+        var spec = _schemaRegistry?.GetSpec(expectedSchema, expectedSchemaVersion)
+            ?? _schemaRegistry?.GetSpec(expectedSchema);
+        if (spec != null)
         {
-            return new SiV1ValidationRulesConfig();
+            return spec;
         }
 
-        return JsonSerializer.Deserialize<SiV1ValidationRulesConfig>(json, new JsonSerializerOptions
+        // Legacy V1 fallback for unit tests that construct DeterministicValidator without ISchemaRegistry
+        if (string.Equals(expectedSchema, "SI_V1", StringComparison.OrdinalIgnoreCase))
         {
-            PropertyNameCaseInsensitive = true
-        }) ?? new SiV1ValidationRulesConfig();
+            return BuiltInDefaultSiV1Spec();
+        }
+
+        return null;
     }
+
+    public static DocumentSchemaSpec BuiltInDefaultSiV1Spec() => new()
+    {
+        TargetSchema = "SI_V1",
+        SchemaVersion = "1.0",
+        DisplayName = "Shipping Instruction (SI)",
+        Maturity = "STABLE",
+        Enabled = true,
+        ValidatorVersion = "1.0",
+        ValidatorPlugin = SiV1Validator.Key,
+        Header = new HeaderSpec
+        {
+            TargetTable = "si_headers",
+            PrimaryKey = new PrimaryKeySpec { Column = "id", Strategy = "AUTO_INCREMENT" },
+            Fields = new List<FieldSpec>
+            {
+                new() { Key = "bookingNo", Label = "Booking No.", DataType = "string", Required = true, Column = "booking_no" },
+                new() { Key = "shipper", Label = "Shipper", DataType = "string", Required = true, Column = "shipper_name" },
+                new() { Key = "consignee", Label = "Consignee", DataType = "string", Required = true, Column = "consignee_name" },
+                new() { Key = "notifyParty", Label = "Notify Party", DataType = "string", Required = false, Column = "notify_party" },
+                new() { Key = "portOfLoading", Label = "Port of Loading", DataType = "master_data:ports", Required = true, Column = "pol_unlocode", RawColumn = "pol_raw" },
+                new() { Key = "portOfDischarge", Label = "Port of Discharge", DataType = "master_data:ports", Required = true, Column = "pod_unlocode", RawColumn = "pod_raw" },
+                new() { Key = "totalGrossWeight", Label = "Total Gross Weight", DataType = "weight_kg", Required = false, Column = "total_gross_weight_kg", RawColumn = "total_gross_weight_raw" }
+            }
+        },
+        ChildGroups = new List<ChildGroupSpec>
+        {
+            new()
+            {
+                Key = "containers",
+                Label = "Containers",
+                TargetTable = "si_containers",
+                ForeignKeyColumn = "si_header_id",
+                ParentKeySource = "HEADER_PK",
+                LineNoColumn = "line_no",
+                Required = true,
+                Fields = new List<FieldSpec>
+                {
+                    new() { Key = "containerNo", Label = "Container No.", DataType = "string", Required = true, Column = "container_no" },
+                    new() { Key = "isoType", Label = "Container Type", DataType = "master_data:container_types", Required = false, Column = "iso_type", RawColumn = "iso_type_raw" },
+                    new() { Key = "grossWeight", Label = "Gross Weight", DataType = "weight_kg", Required = false, Column = "gross_weight_kg", RawColumn = "gross_weight_raw" }
+                }
+            }
+        }
+    };
 }

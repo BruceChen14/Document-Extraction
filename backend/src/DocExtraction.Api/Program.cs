@@ -3,7 +3,9 @@ using DocExtraction.Api.Middleware;
 using DocExtraction.Application.DomainCore;
 using DocExtraction.Application.DTOs;
 using DocExtraction.Application.Interfaces;
+using DocExtraction.Application.SchemaSpec;
 using DocExtraction.Application.Services;
+using DocExtraction.Application.Validation;
 using DocExtraction.Infrastructure.Config;
 using DocExtraction.Infrastructure.Llm;
 using DocExtraction.Infrastructure.Output;
@@ -40,6 +42,9 @@ builder.Services.AddScoped<DocumentIngestionService>();
 builder.Services.AddScoped<IDocumentParserClient, PythonDocumentParserClient>();
 builder.Services.AddScoped<DocumentParsingService>();
 
+// Configure Phase V2-2 Isolated Schema Registry
+builder.Services.AddSingleton<ISchemaRegistry, FileSchemaRegistry>();
+
 // Configure Phase 3 Extraction Services
 var extractionOptions = new ExtractionOptions();
 builder.Configuration.GetSection("Extraction").Bind(extractionOptions);
@@ -55,15 +60,16 @@ builder.Services.AddHttpClient<IExtractionProvider, OllamaExtractionProvider>(cl
 });
 builder.Services.AddScoped<DocumentExtractionService>();
 
-// Configure Phase 4 Deterministic Validation Gate
+// Configure Phase 4 / V2-2 Spec-Driven Deterministic Validation Gate & Plugins
 builder.Services.AddSingleton<IMasterDataService, FileMasterDataService>();
+builder.Services.AddSingleton<IDocumentTypeValidator, SiV1Validator>();
 builder.Services.AddSingleton<IDeterministicValidator, DeterministicValidator>();
 builder.Services.AddScoped<DocumentValidationService>();
 
 // Configure Phase 5 Human Review Service
 builder.Services.AddScoped<DocumentReviewService>();
 
-// Configure Phase 6 Minimal Output / Outbox
+// Configure Phase 6 / V2-2 Outbox Router + Generic DB Table Writer
 var outputOptions = new OutputOptions();
 builder.Configuration.GetSection("Output").Bind(outputOptions);
 if (string.IsNullOrWhiteSpace(outputOptions.ExportPath))
@@ -72,19 +78,32 @@ if (string.IsNullOrWhiteSpace(outputOptions.ExportPath))
 }
 builder.Services.AddSingleton(outputOptions);
 builder.Services.AddScoped<IOutboxRepository, OutboxRepository>();
+builder.Services.AddScoped<IProjectionLinkRepository, ProjectionLinkRepository>();
+builder.Services.AddScoped<ITableProjectionHandler, GenericTableProjectionHandler>();
+builder.Services.AddScoped<DatabaseTableOutputAdapter>();
 
-if (string.Equals(outputOptions.Mode, "HTTP", StringComparison.OrdinalIgnoreCase))
+if (string.Equals(outputOptions.Mode, "HTTP", StringComparison.OrdinalIgnoreCase) ||
+    string.Equals(outputOptions.Mode, "HTTP_AND_DATABASE", StringComparison.OrdinalIgnoreCase))
 {
-    builder.Services.AddHttpClient<IDocumentOutputAdapter, HttpOutputAdapter>(client =>
+    builder.Services.AddHttpClient<HttpOutputAdapter>(client =>
     {
         client.Timeout = TimeSpan.FromSeconds(Math.Max(5, outputOptions.HttpTimeoutSeconds));
     });
+    builder.Services.AddScoped<IOutputRouter>(sp => new CompositeOutputRouter(
+        sp.GetRequiredService<OutputOptions>(),
+        sp.GetRequiredService<DatabaseTableOutputAdapter>(),
+        sp.GetRequiredService<HttpOutputAdapter>()));
 }
 else
 {
-    builder.Services.AddSingleton<IDocumentOutputAdapter, FileOutputAdapter>();
+    builder.Services.AddSingleton<FileOutputAdapter>();
+    builder.Services.AddScoped<IOutputRouter>(sp => new CompositeOutputRouter(
+        sp.GetRequiredService<OutputOptions>(),
+        sp.GetRequiredService<DatabaseTableOutputAdapter>(),
+        sp.GetRequiredService<FileOutputAdapter>()));
 }
 
+builder.Services.AddScoped<IDocumentOutputAdapter>(sp => sp.GetRequiredService<IOutputRouter>());
 builder.Services.AddScoped<OutboxDispatcherService>();
 builder.Services.AddHostedService<OutboxDispatcherBackgroundService>();
 
@@ -121,8 +140,9 @@ using (var scope = app.Services.CreateScope())
 
     var sampleRepo = scope.ServiceProvider.GetRequiredService<ICanonicalSampleRepository>();
     var configProvider = scope.ServiceProvider.GetRequiredService<IExtractionConfigProvider>();
+    var schemaRegistry = scope.ServiceProvider.GetRequiredService<ISchemaRegistry>();
     var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
-    await CanonicalSampleSeeder.SeedAsync(sampleRepo, configProvider, logger);
+    await CanonicalSampleSeeder.SeedAsync(sampleRepo, configProvider, logger, schemaRegistry: schemaRegistry);
 }
 
 // Configure HTTP request pipeline

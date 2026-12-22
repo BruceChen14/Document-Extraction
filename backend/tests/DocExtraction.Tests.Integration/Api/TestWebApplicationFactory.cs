@@ -18,11 +18,14 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
     private readonly int _pollIntervalSeconds;
     private readonly int _retryLimit;
     private readonly IDocumentOutputAdapter? _overrideOutputAdapter;
+    private readonly bool _enableDatabaseProjection;
+    private readonly string? _configRootOverride;
 
     public string ExportPath { get; }
+    public string DbPath => Path.Combine(_tempRoot, "test_doc_engine.db");
 
     public TestWebApplicationFactory()
-        : this(enableBackgroundDispatcher: false, pollIntervalSeconds: 1, retryLimit: 5, overrideOutputAdapter: null)
+        : this(enableBackgroundDispatcher: false, pollIntervalSeconds: 1, retryLimit: 5, overrideOutputAdapter: null, enableDatabaseProjection: false, configRootOverride: null)
     {
     }
 
@@ -30,12 +33,16 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
         bool enableBackgroundDispatcher,
         int pollIntervalSeconds,
         int retryLimit,
-        IDocumentOutputAdapter? overrideOutputAdapter)
+        IDocumentOutputAdapter? overrideOutputAdapter,
+        bool enableDatabaseProjection,
+        string? configRootOverride)
     {
         _enableBackgroundDispatcher = enableBackgroundDispatcher;
         _pollIntervalSeconds = pollIntervalSeconds;
         _retryLimit = retryLimit;
         _overrideOutputAdapter = overrideOutputAdapter;
+        _enableDatabaseProjection = enableDatabaseProjection;
+        _configRootOverride = configRootOverride;
 
         _tempRoot = Path.Combine(Path.GetTempPath(), $"DocExtraction_IntTests_{Guid.NewGuid():N}");
         ExportPath = Path.Combine(_tempRoot, "exports");
@@ -47,22 +54,30 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
         bool enableBackgroundDispatcher = false,
         int pollIntervalSeconds = 1,
         int retryLimit = 5,
-        IDocumentOutputAdapter? overrideOutputAdapter = null)
-        => new(enableBackgroundDispatcher, pollIntervalSeconds, retryLimit, overrideOutputAdapter);
+        IDocumentOutputAdapter? overrideOutputAdapter = null,
+        bool enableDatabaseProjection = false,
+        string? configRootOverride = null)
+        => new(enableBackgroundDispatcher, pollIntervalSeconds, retryLimit, overrideOutputAdapter, enableDatabaseProjection, configRootOverride);
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        var dbPath = Path.Combine(_tempRoot, "test_doc_engine.db");
+        var dbPath = DbPath;
         var connStr = $"Data Source={dbPath}";
 
         builder.UseSetting("ConnectionStrings:DefaultConnection", connStr);
+        builder.UseSetting("ConnectionStrings:BusinessDbConnection", "");
         builder.UseSetting("Storage:RootPath", _tempRoot);
         builder.UseSetting("Storage:ExportPath", ExportPath);
         builder.UseSetting("Output:Mode", "FILE");
+        builder.UseSetting("Output:EnableDatabaseProjection", _enableDatabaseProjection.ToString());
         builder.UseSetting("Output:ExportPath", ExportPath);
         builder.UseSetting("Output:RetryLimit", _retryLimit.ToString());
         builder.UseSetting("Output:PollIntervalSeconds", _pollIntervalSeconds.ToString());
         builder.UseSetting("Output:EnableBackgroundDispatcher", _enableBackgroundDispatcher.ToString());
+        if (!string.IsNullOrWhiteSpace(_configRootOverride))
+        {
+            builder.UseSetting("Config:RootPath", _configRootOverride);
+        }
 
         builder.ConfigureServices(services =>
         {
@@ -75,6 +90,7 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
             var outputOptions = new OutputOptions
             {
                 Mode = "FILE",
+                EnableDatabaseProjection = _enableDatabaseProjection,
                 ExportPath = ExportPath,
                 RetryLimit = _retryLimit,
                 PollIntervalSeconds = _pollIntervalSeconds,
@@ -84,13 +100,14 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
             services.RemoveAll(typeof(OutputOptions));
             services.AddSingleton(outputOptions);
 
-            services.RemoveAll(typeof(IDocumentOutputAdapter));
             if (_overrideOutputAdapter != null)
             {
+                services.RemoveAll(typeof(IDocumentOutputAdapter));
                 services.AddSingleton(_overrideOutputAdapter);
             }
-            else
+            else if (!_enableDatabaseProjection)
             {
+                services.RemoveAll(typeof(IDocumentOutputAdapter));
                 services.AddSingleton<IDocumentOutputAdapter>(new FileOutputAdapter(outputOptions));
             }
         });

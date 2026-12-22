@@ -1,5 +1,6 @@
 using System.Text.Json;
 using DocExtraction.Application.Interfaces;
+using DocExtraction.Application.SchemaSpec;
 using DocExtraction.Domain.Entities;
 using Microsoft.Extensions.Logging;
 
@@ -23,12 +24,30 @@ public static class CanonicalSampleSeeder
         ICanonicalSampleRepository repository,
         IExtractionConfigProvider configProvider,
         ILogger? logger = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        ISchemaRegistry? schemaRegistry = null)
     {
-        var seedPath = configProvider.ResolveCanonicalSamplesSeedPath("SI_V1");
+        var targetSchemas = schemaRegistry != null
+            ? schemaRegistry.ListSchemas(includeDisabled: false).Select(s => s.TargetSchema).ToList()
+            : new List<string> { "SI_V1" };
+
+        foreach (var targetSchema in targetSchemas)
+        {
+            await SeedForSchemaAsync(repository, configProvider, targetSchema, logger, cancellationToken);
+        }
+    }
+
+    private static async Task SeedForSchemaAsync(
+        ICanonicalSampleRepository repository,
+        IExtractionConfigProvider configProvider,
+        string targetSchema,
+        ILogger? logger,
+        CancellationToken cancellationToken)
+    {
+        var seedPath = configProvider.ResolveCanonicalSamplesSeedPath(targetSchema);
         if (string.IsNullOrWhiteSpace(seedPath) || !File.Exists(seedPath))
         {
-            logger?.LogWarning("Canonical samples seed file not found for SI_V1.");
+            logger?.LogDebug("No canonical samples seed file found for schema '{TargetSchema}'.", targetSchema);
             return;
         }
 
@@ -51,7 +70,8 @@ public static class CanonicalSampleSeeder
                 continue;
             }
 
-            if (await repository.ExistsByNameAsync(entry.TargetSchema, entry.SchemaVersion, entry.SampleName, cancellationToken))
+            var entrySchema = string.IsNullOrWhiteSpace(entry.TargetSchema) ? targetSchema : entry.TargetSchema;
+            if (await repository.ExistsByNameAsync(entrySchema, entry.SchemaVersion, entry.SampleName, cancellationToken))
             {
                 continue;
             }
@@ -62,7 +82,7 @@ public static class CanonicalSampleSeeder
 
             await repository.AddAsync(new CanonicalSample
             {
-                TargetSchema = entry.TargetSchema,
+                TargetSchema = entrySchema,
                 SchemaVersion = entry.SchemaVersion,
                 SourceType = entry.SourceType,
                 SampleName = entry.SampleName,
@@ -78,7 +98,7 @@ public static class CanonicalSampleSeeder
         if (added > 0)
         {
             await repository.SaveChangesAsync(cancellationToken);
-            logger?.LogInformation("Seeded {Count} canonical samples from {Path}", added, seedPath);
+            logger?.LogInformation("Seeded {Count} canonical samples for '{TargetSchema}' from {Path}", added, targetSchema, seedPath);
         }
     }
 }

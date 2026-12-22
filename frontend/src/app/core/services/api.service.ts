@@ -7,6 +7,8 @@ import {
   DocumentDetailResponse,
   DocumentListResponse,
   DocumentRepresentation,
+  DocumentSchemaSpec,
+  GenericDraftExtraction,
   MetricsFieldsResponse,
   MetricsOverviewResponse,
   MetricsQualityResponse,
@@ -14,7 +16,7 @@ import {
   ReviewDetailResponse,
   ReviewQueueItem,
   SaveReviewDraftResponse,
-  SiV1DraftExtraction,
+  SchemaListResponse,
 } from '../models/document.model';
 
 @Injectable({ providedIn: 'root' })
@@ -25,6 +27,21 @@ export class ApiService {
   getHealth(): Observable<{ status: string; database: string; timestamp: string }> {
     return this.http.get<{ status: string; database: string; timestamp: string }>(
       `${this.baseUrl}/health`
+    );
+  }
+
+  // ---- Schemas (V2 Schema Registry) ----
+  listSchemas(includeDisabled = false): Observable<SchemaListResponse> {
+    const params = includeDisabled ? new HttpParams().set('includeDisabled', 'true') : undefined;
+    return this.http.get<SchemaListResponse>(`${this.baseUrl}/schemas`, { params });
+  }
+
+  getSchemaSpec(targetSchema: string, schemaVersion?: string): Observable<DocumentSchemaSpec> {
+    let params = new HttpParams();
+    if (schemaVersion) params = params.set('schemaVersion', schemaVersion);
+    return this.http.get<DocumentSchemaSpec>(
+      `${this.baseUrl}/schemas/${encodeURIComponent(targetSchema)}`,
+      { params }
     );
   }
 
@@ -117,7 +134,7 @@ export class ApiService {
 
   saveReviewDraft(
     docId: string,
-    workingExtraction: SiV1DraftExtraction,
+    workingExtraction: GenericDraftExtraction,
     reviewer: string,
     note?: string
   ): Observable<SaveReviewDraftResponse> {
@@ -129,7 +146,7 @@ export class ApiService {
 
   approveReview(
     docId: string,
-    finalExtraction: SiV1DraftExtraction,
+    finalExtraction: GenericDraftExtraction,
     reviewer: string,
     acknowledgedWarnings: string[],
     reviewNote?: string

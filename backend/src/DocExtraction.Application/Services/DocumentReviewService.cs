@@ -417,13 +417,23 @@ public class DocumentReviewService
             using var oldDoc = JsonDocument.Parse(originalDraftJson);
             using var newDoc = JsonDocument.Parse(submittedJson);
 
-            var scalarFields = new[]
+            if (oldDoc.RootElement.ValueKind != JsonValueKind.Object || newDoc.RootElement.ValueKind != JsonValueKind.Object)
             {
-                "bookingNo", "shipper", "consignee", "notifyParty",
-                "portOfLoading", "portOfDischarge", "totalGrossWeight"
-            };
+                return audits;
+            }
 
-            foreach (var field in scalarFields)
+            // Dynamically compare every schema field and child group (zero SI hardcoding)
+            var fieldKeys = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var p in oldDoc.RootElement.EnumerateObject())
+            {
+                if (p.Name is not ("schema" or "schemaVersion")) fieldKeys.Add(p.Name);
+            }
+            foreach (var p in newDoc.RootElement.EnumerateObject())
+            {
+                if (p.Name is not ("schema" or "schemaVersion")) fieldKeys.Add(p.Name);
+            }
+
+            foreach (var field in fieldKeys)
             {
                 var hasOld = oldDoc.RootElement.TryGetProperty(field, out var oldEl);
                 var hasNew = newDoc.RootElement.TryGetProperty(field, out var newEl);
@@ -449,29 +459,6 @@ public class DocumentReviewService
                         OldValueJson = oldNorm,
                         NewValueJson = newNorm,
                         EvidenceJson = evJson,
-                        Note = note,
-                        CreatedAt = DateTime.UtcNow
-                    });
-                }
-            }
-
-            // Compare containers block as a whole if changed
-            var hasOldC = oldDoc.RootElement.TryGetProperty("containers", out var oldC);
-            var hasNewC = newDoc.RootElement.TryGetProperty("containers", out var newC);
-            if (hasOldC || hasNewC)
-            {
-                var oldCNorm = hasOldC ? JsonSerializer.Serialize(oldC) : "null";
-                var newCNorm = hasNewC ? JsonSerializer.Serialize(newC) : "null";
-                if (!string.Equals(oldCNorm, newCNorm, StringComparison.Ordinal))
-                {
-                    audits.Add(new ReviewAudit
-                    {
-                        DocId = docId,
-                        Reviewer = reviewer,
-                        Action = "FIELD_MODIFIED",
-                        FieldPath = "containers",
-                        OldValueJson = oldCNorm,
-                        NewValueJson = newCNorm,
                         Note = note,
                         CreatedAt = DateTime.UtcNow
                     });

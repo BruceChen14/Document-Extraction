@@ -4,12 +4,15 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
 import {
-  ContainerDraftItem,
+  ChildGroupDraft,
   DocumentBlock,
+  DocumentSchemaSpec,
   ExtractionField,
+  GenericDraftExtraction,
   HighlightOverlay,
   ReviewDetailResponse,
-  SiV1DraftExtraction,
+  SchemaChildGroupSpec,
+  SchemaFieldSpec,
   ValidationIssue,
 } from '../../core/models/document.model';
 import {
@@ -20,21 +23,6 @@ import {
   EmailViewerComponent,
   ManualEmailSelection,
 } from './components/email-viewer/email-viewer.component';
-
-interface ScalarFieldSpec {
-  key: keyof Pick<
-    SiV1DraftExtraction,
-    | 'bookingNo'
-    | 'shipper'
-    | 'consignee'
-    | 'notifyParty'
-    | 'portOfLoading'
-    | 'portOfDischarge'
-    | 'totalGrossWeight'
-  >;
-  label: string;
-  required: boolean;
-}
 
 @Component({
   selector: 'app-review-workspace',
@@ -48,21 +36,12 @@ export class ReviewWorkspaceComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly api = inject(ApiService);
 
-  readonly scalarSpecs: ScalarFieldSpec[] = [
-    { key: 'bookingNo', label: 'Booking No.', required: true },
-    { key: 'shipper', label: 'Shipper', required: true },
-    { key: 'consignee', label: 'Consignee', required: true },
-    { key: 'notifyParty', label: 'Notify Party', required: false },
-    { key: 'portOfLoading', label: 'Port of Loading (POL)', required: true },
-    { key: 'portOfDischarge', label: 'Port of Discharge (POD)', required: true },
-    { key: 'totalGrossWeight', label: 'Total Gross Weight', required: false },
-  ];
-
   docId = signal('');
   loading = signal(true);
   saving = signal(false);
   detail = signal<ReviewDetailResponse | null>(null);
-  working = signal<SiV1DraftExtraction | null>(null);
+  schemaSpec = signal<DocumentSchemaSpec | null>(null);
+  working = signal<GenericDraftExtraction | null>(null);
   issues = signal<ValidationIssue[]>([]);
   normalizedPreview = signal<any>(null);
 
@@ -78,6 +57,9 @@ export class ReviewWorkspaceComponent implements OnInit {
   toastMessage = signal<{ type: 'success' | 'error'; text: string } | null>(null);
 
   private blockIndex = new Map<string, { block: DocumentBlock; page: number }>();
+
+  headerFields = computed<SchemaFieldSpec[]>(() => this.schemaSpec()?.header?.fields ?? []);
+  childGroups = computed<SchemaChildGroupSpec[]>(() => this.schemaSpec()?.childGroups ?? []);
 
   blockingErrors = computed(() =>
     this.issues().filter((i) => i.severity === 'BLOCKING_ERROR')
@@ -140,15 +122,19 @@ export class ReviewWorkspaceComponent implements OnInit {
       }
     };
 
-    for (const spec of this.scalarSpecs) {
-      addFieldOverlays(spec.key, spec.label, w[spec.key]);
+    for (const fieldSpec of this.headerFields()) {
+      addFieldOverlays(fieldSpec.key, fieldSpec.label, w[fieldSpec.key]);
     }
 
-    (w.containers?.items ?? []).forEach((item, idx) => {
-      addFieldOverlays(`containers.items[${idx}].containerNo`, `Container #${idx + 1} No.`, item.containerNo);
-      addFieldOverlays(`containers.items[${idx}].isoType`, `Container #${idx + 1} Type`, item.isoType);
-      addFieldOverlays(`containers.items[${idx}].grossWeight`, `Container #${idx + 1} Weight`, item.grossWeight);
-    });
+    for (const groupSpec of this.childGroups()) {
+      const groupObj = w[groupSpec.key] as ChildGroupDraft | undefined;
+      (groupObj?.items ?? []).forEach((item, idx) => {
+        for (const subField of groupSpec.fields) {
+          const path = `${groupSpec.key}.items[${idx}].${subField.key}`;
+          addFieldOverlays(path, `${groupSpec.label} #${idx + 1} ${subField.label}`, item[subField.key]);
+        }
+      });
+    }
 
     return list;
   });
@@ -182,9 +168,14 @@ export class ReviewWorkspaceComponent implements OnInit {
         this.normalizedPreview.set(res.normalizedPreview ?? null);
         this.buildBlockIndex(res);
 
+        // Synthesize an immediate spec from workingExtraction so UI renders even before/without schema endpoint
+        const fallbackSpec = this.inferFallbackSpec(res);
+        this.schemaSpec.set(fallbackSpec);
+
         const clone = res.workingExtraction
-          ? (JSON.parse(JSON.stringify(res.workingExtraction)) as SiV1DraftExtraction)
-          : this.createEmptyExtraction(res.targetSchema, res.schemaVersion);
+          ? (JSON.parse(JSON.stringify(res.workingExtraction)) as GenericDraftExtraction)
+          : this.createEmptyExtraction(fallbackSpec);
+        this.ensureExtractionMatchesSpec(clone, fallbackSpec);
         this.working.set(clone);
 
         // Auto-focus the first blocking error field if present
@@ -193,6 +184,23 @@ export class ReviewWorkspaceComponent implements OnInit {
           this.selectField(firstErr.fieldPath);
         }
         this.loading.set(false);
+
+        // Load authoritative Schema Spec from backend Registry
+        this.api.getSchemaSpec(res.targetSchema, res.schemaVersion).subscribe({
+          next: (spec) => {
+            if (spec?.header?.fields) {
+              this.schemaSpec.set(spec);
+              const current = this.working();
+              if (current) {
+                this.ensureExtractionMatchesSpec(current, spec);
+                this.working.set({ ...current });
+              }
+            }
+          },
+          error: () => {
+            // Keep synthesized fallback spec cleanly
+          },
+        });
       },
       error: (err) => {
         this.loading.set(false);
@@ -218,25 +226,61 @@ export class ReviewWorkspaceComponent implements OnInit {
     );
   }
 
-  getNormalizedScalar(key: string): string | null {
-    const data = this.normalizedPreview()?.data;
-    if (!data) return null;
-    if (key === 'portOfLoading' && data.portOfLoading?.unlocode) {
-      return `UN/LOCODE: ${data.portOfLoading.unlocode}`;
+  getHeaderField(form: GenericDraftExtraction, key: string): ExtractionField {
+    if (!form[key]) {
+      form[key] = this.emptyField();
     }
-    if (key === 'portOfDischarge' && data.portOfDischarge?.unlocode) {
-      return `UN/LOCODE: ${data.portOfDischarge.unlocode}`;
-    }
-    if (key === 'totalGrossWeight' && data.totalGrossWeightKg != null) {
-      return `${data.totalGrossWeightKg} kg`;
-    }
-    return null;
+    return form[key];
   }
 
-  getNormalizedContainer(idx: number): { isoType?: string; grossWeightKg?: number } | null {
-    const items = this.normalizedPreview()?.data?.containers;
+  getChildGroupItems(form: GenericDraftExtraction, groupKey: string): Record<string, ExtractionField>[] {
+    const group = form[groupKey] as ChildGroupDraft | undefined;
+    return group?.items ?? [];
+  }
+
+  getChildField(item: Record<string, ExtractionField>, key: string): ExtractionField {
+    if (!item[key]) {
+      item[key] = this.emptyField();
+    }
+    return item[key];
+  }
+
+  getNormalizedScalar(fieldSpec: SchemaFieldSpec): string | null {
+    const data = this.normalizedPreview()?.data;
+    if (!data) return null;
+    return this.formatNormalizedValue(fieldSpec, data);
+  }
+
+  getNormalizedChildValue(groupKey: string, idx: number, fieldSpec: SchemaFieldSpec): string | null {
+    const items = this.normalizedPreview()?.data?.[groupKey];
     if (!Array.isArray(items) || idx >= items.length) return null;
-    return items[idx];
+    return this.formatNormalizedValue(fieldSpec, items[idx]);
+  }
+
+  private formatNormalizedValue(fieldSpec: SchemaFieldSpec, container: any): string | null {
+    if (!container) return null;
+    const dt = (fieldSpec.dataType || 'string').toLowerCase();
+    const key = fieldSpec.key;
+
+    if (dt === 'master_data:ports' && container[key]?.unlocode) {
+      return `UN/LOCODE: ${container[key].unlocode}`;
+    }
+    if (dt === 'weight_kg' && container[`${key}Kg`] != null) {
+      return `${container[`${key}Kg`]} kg`;
+    }
+    if (dt === 'dimension_cm' && container[`${key}Cm`] != null) {
+      return `${container[`${key}Cm`]} cm`;
+    }
+    if (dt === 'temperature_c' && container[`${key}C`] != null) {
+      return `${container[`${key}C`]} °C`;
+    }
+    if (dt.startsWith('master_data:') && container[key]) {
+      return `Code: ${container[key]}`;
+    }
+    if (dt === 'date' && container[key]) {
+      return `${container[key]}`;
+    }
+    return null;
   }
 
   onFieldValueChanged(field: ExtractionField, newValue: string): void {
@@ -265,7 +309,6 @@ export class ReviewWorkspaceComponent implements OnInit {
     const field = this.getFieldByPath(w, sel.fieldPath);
     if (!field) return;
 
-    // Try finding overlapping OCR/PDF block text on that page as suggested quote
     const pageObj = this.detail()?.representation?.pages?.find((p) => p.page_num === sel.page);
     let suggestedQuote = field.rawValue || '';
     if (pageObj) {
@@ -329,27 +372,42 @@ export class ReviewWorkspaceComponent implements OnInit {
     });
   }
 
-  addContainer(): void {
+  addChildRow(groupSpec: SchemaChildGroupSpec): void {
     const w = this.working();
     if (!w) return;
-    const newItem: ContainerDraftItem = {
-      containerNo: { rawValue: null, status: 'NOT_FOUND', origin: 'MANUAL', evidence: [] },
-      isoType: { rawValue: null, status: 'NOT_FOUND', origin: 'MANUAL', evidence: [] },
-      grossWeight: { rawValue: null, status: 'NOT_FOUND', origin: 'MANUAL', evidence: [] },
-    };
-    w.containers.items = [...w.containers.items, newItem];
-    w.containers.status = 'PRESENT';
+    if (!w[groupSpec.key]) {
+      w[groupSpec.key] = { status: 'NOT_FOUND', items: [], evidence: [] };
+    }
+    const group = w[groupSpec.key] as ChildGroupDraft;
+    const newItem: Record<string, ExtractionField> = {};
+    for (const subField of groupSpec.fields) {
+      newItem[subField.key] = this.emptyField();
+    }
+    group.items = [...(group.items ?? []), newItem];
+    group.status = 'PRESENT';
     this.working.set({ ...w });
   }
 
-  removeContainer(index: number): void {
+  removeChildRow(groupSpec: SchemaChildGroupSpec, index: number): void {
     const w = this.working();
-    if (!w) return;
-    w.containers.items = w.containers.items.filter((_, i) => i !== index);
-    if (w.containers.items.length === 0) {
-      w.containers.status = 'NOT_FOUND';
+    if (!w || !w[groupSpec.key]) return;
+    const group = w[groupSpec.key] as ChildGroupDraft;
+    group.items = (group.items ?? []).filter((_, i) => i !== index);
+    if (group.items.length === 0) {
+      group.status = 'NOT_FOUND';
     }
     this.working.set({ ...w });
+  }
+
+  // Backward-compatible helpers for existing unit tests or keyboard shortcuts
+  addContainer(): void {
+    const group = this.childGroups().find((g) => g.key === 'containers') ?? this.childGroups()[0];
+    if (group) this.addChildRow(group);
+  }
+
+  removeContainer(index: number): void {
+    const group = this.childGroups().find((g) => g.key === 'containers') ?? this.childGroups()[0];
+    if (group) this.removeChildRow(group, index);
   }
 
   toggleWarningAck(code: string, checked: boolean): void {
@@ -456,37 +514,110 @@ export class ReviewWorkspaceComponent implements OnInit {
     }
   }
 
-  private getFieldByPath(w: SiV1DraftExtraction, path: string): ExtractionField | null {
-    const containerMatch = /^containers\.items\[(\d+)\]\.(containerNo|isoType|grossWeight)$/.exec(
-      path
-    );
-    if (containerMatch) {
-      const idx = Number(containerMatch[1]);
-      const prop = containerMatch[2] as keyof ContainerDraftItem;
-      return w.containers?.items?.[idx]?.[prop] ?? null;
+  private getFieldByPath(w: GenericDraftExtraction, path: string): ExtractionField | null {
+    const childMatch = /^([^.\[]+)\.items\[(\d+)\]\.([^.\[]+)$/.exec(path);
+    if (childMatch) {
+      const groupKey = childMatch[1];
+      const idx = Number(childMatch[2]);
+      const prop = childMatch[3];
+      const group = w[groupKey] as ChildGroupDraft | undefined;
+      return group?.items?.[idx]?.[prop] ?? null;
     }
-    const spec = this.scalarSpecs.find((s) => s.key === path);
-    return spec ? w[spec.key] : null;
+
+    const val = w[path];
+    return val && typeof val === 'object' && 'status' in val ? (val as ExtractionField) : null;
   }
 
-  private createEmptyExtraction(schema: string, schemaVersion: string): SiV1DraftExtraction {
-    const empty = (): ExtractionField => ({
+  private emptyField(): ExtractionField {
+    return {
       rawValue: null,
       status: 'NOT_FOUND',
       origin: 'MANUAL',
       evidence: [],
-    });
-    return {
-      schema,
-      schemaVersion,
-      bookingNo: empty(),
-      shipper: empty(),
-      consignee: empty(),
-      notifyParty: empty(),
-      portOfLoading: empty(),
-      portOfDischarge: empty(),
-      totalGrossWeight: empty(),
-      containers: { status: 'NOT_FOUND', items: [], evidence: [] },
     };
+  }
+
+  private createEmptyExtraction(spec: DocumentSchemaSpec): GenericDraftExtraction {
+    const result: GenericDraftExtraction = {
+      schema: spec.targetSchema,
+      schemaVersion: spec.schemaVersion,
+    };
+    this.ensureExtractionMatchesSpec(result, spec);
+    return result;
+  }
+
+  private ensureExtractionMatchesSpec(extraction: GenericDraftExtraction, spec: DocumentSchemaSpec): void {
+    for (const field of spec.header.fields) {
+      if (!extraction[field.key]) {
+        extraction[field.key] = this.emptyField();
+      }
+    }
+    for (const group of spec.childGroups) {
+      if (!extraction[group.key]) {
+        extraction[group.key] = { status: 'NOT_FOUND', items: [], evidence: [] };
+      }
+      const g = extraction[group.key] as ChildGroupDraft;
+      if (!Array.isArray(g.items)) {
+        g.items = [];
+      }
+      for (const item of g.items) {
+        for (const sub of group.fields) {
+          if (!item[sub.key]) {
+            item[sub.key] = this.emptyField();
+          }
+        }
+      }
+    }
+  }
+
+  private inferFallbackSpec(res: ReviewDetailResponse): DocumentSchemaSpec {
+    const headerFields: SchemaFieldSpec[] = [];
+    const childGroups: SchemaChildGroupSpec[] = [];
+    const src = res.workingExtraction;
+
+    if (src && typeof src === 'object') {
+      for (const [key, value] of Object.entries(src)) {
+        if (key === 'schema' || key === 'schemaVersion') continue;
+        if (value && typeof value === 'object' && Array.isArray((value as any).items)) {
+          const items = (value as any).items as Record<string, any>[];
+          const subKeys = items.length > 0 ? Object.keys(items[0]) : [];
+          childGroups.push({
+            key,
+            label: this.humanizeKey(key),
+            required: false,
+            fields: subKeys.map((sk) => ({
+              key: sk,
+              label: this.humanizeKey(sk),
+              dataType: 'string',
+              required: false,
+            })),
+          });
+        } else if (value && typeof value === 'object') {
+          headerFields.push({
+            key,
+            label: this.humanizeKey(key),
+            dataType: 'string',
+            required: false,
+          });
+        }
+      }
+    }
+
+    return {
+      targetSchema: res.targetSchema,
+      schemaVersion: res.schemaVersion,
+      displayName: res.targetSchema,
+      maturity: 'DRAFT',
+      enabled: true,
+      header: { fields: headerFields },
+      childGroups,
+    };
+  }
+
+  private humanizeKey(key: string): string {
+    return key
+      .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+      .replace(/_/g, ' ')
+      .replace(/^./, (c) => c.toUpperCase());
   }
 }

@@ -1,0 +1,11 @@
+{
+  "registryVersion": "1.0",
+  "schemas": [
+    {
+      "targetSchema": "SI_V1",
+      "schemaVersion": "1.0",
+      "packDirectory": "si_v1",
+      "enabled": true
+    }
+  ]
+}

@@ -62,7 +62,7 @@
       }
     </section>
 
-    <!-- RIGHT PANE: Schema-Driven SI_V1 Review Form -->
+    <!-- RIGHT PANE: Dynamic Schema-Driven Review Form -->
     <section class="right-pane card">
       <!-- Validation Summary Bar -->
       <div class="validation-summary" [class.has-blocking]="blockingErrors().length > 0" [class.clean]="blockingErrors().length === 0">
@@ -84,21 +84,21 @@
 
       @if (working(); as form) {
         <div class="form-scroll">
-          <h3 class="section-heading">SI_V1 Header Fields</h3>
+          <h3 class="section-heading">{{ schemaSpec()?.displayName || doc.targetSchema }} — Header Fields</h3>
 
-          @for (spec of scalarSpecs; track spec.key) {
-            @let field = form[spec.key];
-            @let fieldErrs = getFieldIssues(spec.key);
+          @for (fieldSpec of headerFields(); track fieldSpec.key) {
+            @let field = getHeaderField(form, fieldSpec.key);
+            @let fieldErrs = getFieldIssues(fieldSpec.key);
             <div
               class="field-card"
-              [class.active]="activeFieldPath() === spec.key"
+              [class.active]="activeFieldPath() === fieldSpec.key"
               [class.has-error]="fieldErrs.length > 0"
-              (click)="selectField(spec.key)"
+              (click)="selectField(fieldSpec.key)"
             >
               <div class="field-top">
                 <div class="field-label">
-                  <span>{{ spec.label }}</span>
-                  @if (spec.required) { <span class="req-star">*</span> }
+                  <span>{{ fieldSpec.label }}</span>
+                  @if (fieldSpec.required) { <span class="req-star">*</span> }
                 </div>
                 <div class="field-badges">
                   <span class="badge" [class.badge-manual]="field.origin === 'MANUAL'" [class.badge-model]="field.origin !== 'MANUAL'">
@@ -109,11 +109,11 @@
                     <button
                       type="button"
                       class="btn btn-sm"
-                      [class.btn-primary]="manualSelectFieldPath() === spec.key"
-                      (click)="toggleManualEvidence(spec.key); $event.stopPropagation()"
+                      [class.btn-primary]="manualSelectFieldPath() === fieldSpec.key"
+                      (click)="toggleManualEvidence(fieldSpec.key); $event.stopPropagation()"
                       title="Capture Manual Evidence from document"
                     >
-                      {{ manualSelectFieldPath() === spec.key ? 'Cancel Pick' : '✋ Evidence' }}
+                      {{ manualSelectFieldPath() === fieldSpec.key ? 'Cancel Pick' : '✋ Evidence' }}
                     </button>
                   }
                 </div>
@@ -125,10 +125,10 @@
                 [ngModel]="field.rawValue ?? ''"
                 (ngModelChange)="onFieldValueChanged(field, $event)"
                 [disabled]="isReadOnly()"
-                placeholder="(NOT_FOUND)"
+                [placeholder]="fieldSpec.allowedValues?.length ? 'Allowed: ' + fieldSpec.allowedValues!.join(', ') : '(NOT_FOUND)'"
               />
 
-              @if (getNormalizedScalar(spec.key); as normVal) {
+              @if (getNormalizedScalar(fieldSpec); as normVal) {
                 <div class="normalized-hint">Normalized: <strong>{{ normVal }}</strong></div>
               }
 
@@ -151,114 +151,76 @@
             </div>
           }
 
-          <!-- Containers Array Section -->
-          <div class="containers-header">
-            <h3 class="section-heading">Containers ({{ form.containers.items.length }})</h3>
-            @if (!isReadOnly()) {
-              <button type="button" class="btn btn-sm btn-primary" (click)="addContainer()">+ Add Container</button>
-            }
-          </div>
-
-          @for (item of form.containers.items; track $index) {
-            @let cIdx = $index;
-            @let normC = getNormalizedContainer(cIdx);
-            <div class="container-card">
-              <div class="container-card-header">
-                <strong>Container #{{ cIdx + 1 }}</strong>
-                @if (!isReadOnly()) {
-                  <button type="button" class="btn btn-sm btn-danger" (click)="removeContainer(cIdx)">Delete</button>
-                }
-              </div>
-
-              <div class="container-grid">
-                <!-- Container No -->
-                @let cNoPath = 'containers.items[' + cIdx + '].containerNo';
-                @let cNoErrs = getFieldIssues(cNoPath);
-                <div
-                  class="sub-field"
-                  [class.active]="activeFieldPath() === cNoPath"
-                  [class.has-error]="cNoErrs.length > 0"
-                  (click)="selectField(cNoPath)"
-                >
-                  <div class="sub-field-top">
-                    <label>Container No. *</label>
-                    @if (!isReadOnly()) {
-                      <button type="button" class="btn btn-sm" (click)="toggleManualEvidence(cNoPath); $event.stopPropagation()">✋</button>
-                    }
-                  </div>
-                  <input
-                    type="text"
-                    class="field-input mono"
-                    [ngModel]="item.containerNo.rawValue ?? ''"
-                    (ngModelChange)="onFieldValueChanged(item.containerNo, $event)"
-                    [disabled]="isReadOnly()"
-                  />
-                  @for (err of cNoErrs; track err.errorCode + err.message) {
-                    <div class="inline-error">⚠ {{ err.errorCode }}: {{ err.message }}</div>
-                  }
-                </div>
-
-                <!-- ISO Type -->
-                @let isoPath = 'containers.items[' + cIdx + '].isoType';
-                @let isoErrs = getFieldIssues(isoPath);
-                <div
-                  class="sub-field"
-                  [class.active]="activeFieldPath() === isoPath"
-                  [class.has-error]="isoErrs.length > 0"
-                  (click)="selectField(isoPath)"
-                >
-                  <div class="sub-field-top">
-                    <label>Type</label>
-                    @if (!isReadOnly()) {
-                      <button type="button" class="btn btn-sm" (click)="toggleManualEvidence(isoPath); $event.stopPropagation()">✋</button>
-                    }
-                  </div>
-                  <input
-                    type="text"
-                    class="field-input"
-                    [ngModel]="item.isoType.rawValue ?? ''"
-                    (ngModelChange)="onFieldValueChanged(item.isoType, $event)"
-                    [disabled]="isReadOnly()"
-                  />
-                  @if (normC?.isoType) {
-                    <div class="normalized-hint">ISO: <strong>{{ normC?.isoType }}</strong></div>
-                  }
-                  @for (err of isoErrs; track err.errorCode + err.message) {
-                    <div class="inline-error">⚠ {{ err.errorCode }}: {{ err.message }}</div>
-                  }
-                </div>
-
-                <!-- Gross Weight -->
-                @let wtPath = 'containers.items[' + cIdx + '].grossWeight';
-                @let wtErrs = getFieldIssues(wtPath);
-                <div
-                  class="sub-field"
-                  [class.active]="activeFieldPath() === wtPath"
-                  [class.has-error]="wtErrs.length > 0"
-                  (click)="selectField(wtPath)"
-                >
-                  <div class="sub-field-top">
-                    <label>Gross Weight</label>
-                    @if (!isReadOnly()) {
-                      <button type="button" class="btn btn-sm" (click)="toggleManualEvidence(wtPath); $event.stopPropagation()">✋</button>
-                    }
-                  </div>
-                  <input
-                    type="text"
-                    class="field-input"
-                    [ngModel]="item.grossWeight.rawValue ?? ''"
-                    (ngModelChange)="onFieldValueChanged(item.grossWeight, $event)"
-                    [disabled]="isReadOnly()"
-                  />
-                  @if (normC?.grossWeightKg != null) {
-                    <div class="normalized-hint"><strong>{{ normC?.grossWeightKg }} kg</strong></div>
-                  }
-                  @for (err of wtErrs; track err.errorCode + err.message) {
-                    <div class="inline-error">⚠ {{ err.errorCode }}: {{ err.message }}</div>
-                  }
-                </div>
-              </div>
+          <!-- Dynamic Repeating Child Groups (0, 1, or N tables driven by spec.json) -->
+          @for (groupSpec of childGroups(); track groupSpec.key) {
+            @let groupItems = getChildGroupItems(form, groupSpec.key);
+            <div class="containers-header">
+              <h3 class="section-heading">
+                {{ groupSpec.label }} ({{ groupItems.length }})
+                @if (groupSpec.required) { <span class="req-star">*</span> }
+              </h3>
+              @if (!isReadOnly()) {
+                <button type="button" class="btn btn-sm btn-primary" (click)="addChildRow(groupSpec)">
+                  + Add {{ groupSpec.label }}
+                </button>
+              }
             </div>
+
+            @for (item of groupItems; track $index) {
+              @let rowIdx = $index;
+              <div class="container-card">
+                <div class="container-card-header">
+                  <strong>{{ groupSpec.label }} #{{ rowIdx + 1 }}</strong>
+                  @if (!isReadOnly()) {
+                    <button type="button" class="btn btn-sm btn-danger" (click)="removeChildRow(groupSpec, rowIdx)">Delete</button>
+                  }
+                </div>
+
+                <div class="container-grid">
+                  @for (subSpec of groupSpec.fields; track subSpec.key) {
+                    @let subPath = groupSpec.key + '.items[' + rowIdx + '].' + subSpec.key;
+                    @let subField = getChildField(item, subSpec.key);
+                    @let subErrs = getFieldIssues(subPath);
+                    <div
+                      class="sub-field"
+                      [class.active]="activeFieldPath() === subPath"
+                      [class.has-error]="subErrs.length > 0"
+                      (click)="selectField(subPath)"
+                    >
+                      <div class="sub-field-top">
+                        <label>
+                          {{ subSpec.label }}
+                          @if (subSpec.required) { <span class="req-star">*</span> }
+                        </label>
+                        @if (!isReadOnly()) {
+                          <button
+                            type="button"
+                            class="btn btn-sm"
+                            [class.btn-primary]="manualSelectFieldPath() === subPath"
+                            (click)="toggleManualEvidence(subPath); $event.stopPropagation()"
+                            title="Capture Manual Evidence"
+                          >✋</button>
+                        }
+                      </div>
+                      <input
+                        type="text"
+                        class="field-input"
+                        [ngModel]="subField.rawValue ?? ''"
+                        (ngModelChange)="onFieldValueChanged(subField, $event)"
+                        [disabled]="isReadOnly()"
+                        [placeholder]="subSpec.allowedValues?.length ? subSpec.allowedValues!.join(' / ') : ''"
+                      />
+                      @if (getNormalizedChildValue(groupSpec.key, rowIdx, subSpec); as normChildVal) {
+                        <div class="normalized-hint"><strong>{{ normChildVal }}</strong></div>
+                      }
+                      @for (err of subErrs; track err.errorCode + err.message) {
+                        <div class="inline-error">⚠ {{ err.errorCode }}: {{ err.message }}</div>
+                      }
+                    </div>
+                  }
+                </div>
+              </div>
+            }
           }
 
           <!-- Warning Acknowledgements -->

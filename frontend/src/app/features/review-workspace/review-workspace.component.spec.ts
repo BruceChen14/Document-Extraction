@@ -5,9 +5,42 @@ import { provideHttpClientTesting, HttpTestingController } from '@angular/common
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { of } from 'rxjs';
 import { ReviewWorkspaceComponent } from './review-workspace.component';
-import { ReviewDetailResponse } from '../../core/models/document.model';
+import { DocumentSchemaSpec, ReviewDetailResponse } from '../../core/models/document.model';
 
 describe('ReviewWorkspaceComponent', () => {
+  const mockSiSpec: DocumentSchemaSpec = {
+    targetSchema: 'SI_V1',
+    schemaVersion: '1.0',
+    displayName: 'Shipping Instruction (SI)',
+    maturity: 'STABLE',
+    enabled: true,
+    header: {
+      targetTable: 'si_headers',
+      fields: [
+        { key: 'bookingNo', label: 'Booking No.', dataType: 'string', required: true },
+        { key: 'shipper', label: 'Shipper', dataType: 'string', required: true },
+        { key: 'consignee', label: 'Consignee', dataType: 'string', required: true },
+        { key: 'notifyParty', label: 'Notify Party', dataType: 'string', required: false },
+        { key: 'portOfLoading', label: 'Port of Loading (POL)', dataType: 'master_data:ports', required: true },
+        { key: 'portOfDischarge', label: 'Port of Discharge (POD)', dataType: 'master_data:ports', required: true },
+        { key: 'totalGrossWeight', label: 'Total Gross Weight', dataType: 'weight_kg', required: false },
+      ],
+    },
+    childGroups: [
+      {
+        key: 'containers',
+        label: 'Containers',
+        targetTable: 'si_containers',
+        required: true,
+        fields: [
+          { key: 'containerNo', label: 'Container No.', dataType: 'string', required: true },
+          { key: 'isoType', label: 'ISO Type', dataType: 'master_data:container_types', required: false },
+          { key: 'grossWeight', label: 'Gross Weight', dataType: 'weight_kg', required: false },
+        ],
+      },
+    ],
+  };
+
   const mockDetail: ReviewDetailResponse = {
     docId: 'DOC-UI-001',
     sourceType: 'PDF_NATIVE',
@@ -113,13 +146,15 @@ describe('ReviewWorkspaceComponent', () => {
     }).compileComponents();
   });
 
-  it('should load review detail, build normalized overlays, edit fields as MANUAL, and add/remove containers', () => {
+  it('should load review detail & schema spec, build overlays, edit fields as MANUAL, and add/remove dynamic child rows', () => {
     const fixture = TestBed.createComponent(ReviewWorkspaceComponent);
     const httpMock = TestBed.inject(HttpTestingController);
     fixture.detectChanges();
 
     const req = httpMock.expectOne('/api/reviews/DOC-UI-001');
     req.flush(mockDetail);
+    const schemaReq = httpMock.expectOne('/api/schemas/SI_V1?schemaVersion=1.0');
+    schemaReq.flush(mockSiSpec);
     fixture.detectChanges();
 
     const comp = fixture.componentInstance;
@@ -129,7 +164,7 @@ describe('ReviewWorkspaceComponent', () => {
     expect(comp.overlays().some((o) => o.hasError && o.fieldPath === 'containers.items[0].containerNo')).toBe(true);
 
     // Edit containerNo -> marks origin = MANUAL
-    const c0 = comp.working()!.containers.items[0];
+    const c0 = comp.working()!['containers'].items[0];
     comp.onFieldValueChanged(c0.containerNo, 'MSCU7654329');
     expect(c0.containerNo.rawValue).toBe('MSCU7654329');
     expect(c0.containerNo.origin).toBe('MANUAL');
@@ -140,16 +175,88 @@ describe('ReviewWorkspaceComponent', () => {
       page: 1,
       bbox: [0.05, 0.08, 0.5, 0.12],
     });
-    expect(comp.working()!.notifyParty.origin).toBe('MANUAL');
-    expect(comp.working()!.notifyParty.evidence.length).toBe(1);
-    expect(comp.working()!.notifyParty.evidence[0].page).toBe(1);
+    expect(comp.working()!['notifyParty'].origin).toBe('MANUAL');
+    expect(comp.working()!['notifyParty'].evidence.length).toBe(1);
+    expect(comp.working()!['notifyParty'].evidence[0].page).toBe(1);
 
-    // Add & Remove Container
+    // Add & Remove Container dynamically
     comp.addContainer();
-    expect(comp.working()!.containers.items.length).toBe(2);
+    expect(comp.working()!['containers'].items.length).toBe(2);
     comp.removeContainer(1);
-    expect(comp.working()!.containers.items.length).toBe(1);
+    expect(comp.working()!['containers'].items.length).toBe(1);
 
+    httpMock.verify();
+  });
+
+  it('should dynamically render a brand-new non-SI schema from spec.json with zero frontend changes', () => {
+    const dgSpec: DocumentSchemaSpec = {
+      targetSchema: 'DG_BOOKING_V1',
+      schemaVersion: '1.0',
+      displayName: 'DG Booking',
+      maturity: 'DRAFT',
+      enabled: true,
+      header: {
+        targetTable: 'dg_bookings',
+        fields: [
+          { key: 'bookingNo', label: 'Booking No.', dataType: 'string', required: true },
+          { key: 'emergencyContact', label: '24h Emergency Contact', dataType: 'string', required: true },
+        ],
+      },
+      childGroups: [
+        {
+          key: 'dgItems',
+          label: 'Dangerous Goods Items',
+          targetTable: 'dg_booking_items',
+          required: true,
+          fields: [
+            { key: 'unNumber', label: 'UN No.', dataType: 'string', required: true },
+            { key: 'flashPoint', label: 'Flash Point', dataType: 'temperature_c', required: false },
+          ],
+        },
+      ],
+    };
+
+    const dgDetail: ReviewDetailResponse = {
+      ...mockDetail,
+      targetSchema: 'DG_BOOKING_V1',
+      workingExtraction: {
+        schema: 'DG_BOOKING_V1',
+        schemaVersion: '1.0',
+        bookingNo: { rawValue: 'DG-9988', status: 'PRESENT', evidence: [] },
+        emergencyContact: { rawValue: '+886-912-345-678', status: 'PRESENT', evidence: [] },
+        dgItems: {
+          status: 'PRESENT',
+          items: [
+            {
+              unNumber: { rawValue: 'UN 1993', status: 'PRESENT', evidence: [] },
+              flashPoint: { rawValue: '23 C', status: 'PRESENT', evidence: [] },
+            },
+          ],
+          evidence: [],
+        },
+      },
+      validationIssues: [],
+    };
+
+    const fixture = TestBed.createComponent(ReviewWorkspaceComponent);
+    const httpMock = TestBed.inject(HttpTestingController);
+    fixture.detectChanges();
+
+    httpMock.expectOne('/api/reviews/DOC-UI-001').flush(dgDetail);
+    httpMock.expectOne('/api/schemas/DG_BOOKING_V1?schemaVersion=1.0').flush(dgSpec);
+    fixture.detectChanges();
+
+    const comp = fixture.componentInstance;
+    expect(comp.headerFields().map((f) => f.key)).toEqual(['bookingNo', 'emergencyContact']);
+    expect(comp.childGroups().map((g) => g.key)).toEqual(['dgItems']);
+
+    comp.addChildRow(dgSpec.childGroups[0]);
+    expect(comp.working()!['dgItems'].items.length).toBe(2);
+    expect(comp.working()!['dgItems'].items[1].unNumber.status).toBe('NOT_FOUND');
+
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.textContent).toContain('24h Emergency Contact');
+    expect(el.textContent).toContain('Dangerous Goods Items');
     httpMock.verify();
   });
 });
