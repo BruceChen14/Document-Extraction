@@ -6,6 +6,18 @@
       "schemaVersion": "1.0",
       "packDirectory": "si_v1",
       "enabled": true
+    },
+    {
+      "targetSchema": "OOG_V1",
+      "schemaVersion": "1.0",
+      "packDirectory": "oog_v1",
+      "enabled": true
+    },
+    {
+      "targetSchema": "DG_BOOKING_V1",
+      "schemaVersion": "1.0",
+      "packDirectory": "dg_booking_v1",
+      "enabled": true
     }
   ]
 }

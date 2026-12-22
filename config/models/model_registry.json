@@ -48,6 +48,52 @@
       "notes": "V1 baseline prompt-driven profile (llama3.1 8B, 3-shot)"
     },
     {
+      "profileId": "oog-v1-prompt-llama31",
+      "provider": "Ollama",
+      "modelName": "llama3.1:latest",
+      "modelVersion": "base-8b-q4km",
+      "inferenceMode": "prompt",
+      "promptMode": "full",
+      "promptVersion": "OOG_V1_PROMPT_1",
+      "useFewShot": true,
+      "canonicalSampleLimit": 2,
+      "useJsonSchemaFormat": true,
+      "temperature": 0.0,
+      "contextWindow": 8192,
+      "maxOutputTokens": 4096,
+      "applicableTasks": [
+        "shipping.document.extract"
+      ],
+      "applicableSchemas": [
+        "OOG_V1"
+      ],
+      "status": "ACTIVE",
+      "notes": "Isolated prompt-driven profile for OOG_V1"
+    },
+    {
+      "profileId": "dg-booking-v1-prompt-llama31",
+      "provider": "Ollama",
+      "modelName": "llama3.1:latest",
+      "modelVersion": "base-8b-q4km",
+      "inferenceMode": "prompt",
+      "promptMode": "full",
+      "promptVersion": "DG_BOOKING_V1_PROMPT_1",
+      "useFewShot": true,
+      "canonicalSampleLimit": 2,
+      "useJsonSchemaFormat": true,
+      "temperature": 0.0,
+      "contextWindow": 8192,
+      "maxOutputTokens": 4096,
+      "applicableTasks": [
+        "shipping.document.extract"
+      ],
+      "applicableSchemas": [
+        "DG_BOOKING_V1"
+      ],
+      "status": "ACTIVE",
+      "notes": "Isolated prompt-driven profile for DG_BOOKING_V1"
+    },
+    {
       "profileId": "si-v1-prompt-qwen25coder",
       "provider": "Ollama",
       "modelName": "qwen2.5-coder:7b",

@@ -238,14 +238,20 @@ public class DomainCoreTests
         Assert.True(task!.Enabled);
         Assert.Contains("SI_V1", task.SupportedSchemas);
 
-        // Schema override takes precedence over defaultModelProfile
+        // Schema overrides take precedence over defaultModelProfile
         var siProfile = modelRegistry.ResolveProfile(task, "SI_V1");
         Assert.Equal("si-v1-prompt-llama31", siProfile.ProfileId);
         Assert.Equal("prompt", siProfile.InferenceMode);
         Assert.Equal("full", siProfile.PromptMode);
 
-        // Unknown schema falls back to task defaultModelProfile
-        var fallbackProfile = modelRegistry.ResolveProfile(task, "OOG_V1");
+        var oogProfile = modelRegistry.ResolveProfile(task, "OOG_V1");
+        Assert.Equal("oog-v1-prompt-llama31", oogProfile.ProfileId);
+
+        var dgProfile = modelRegistry.ResolveProfile(task, "DG_BOOKING_V1");
+        Assert.Equal("dg-booking-v1-prompt-llama31", dgProfile.ProfileId);
+
+        // Unregistered schema falls back to task defaultModelProfile
+        var fallbackProfile = modelRegistry.ResolveProfile(task, "UNREGISTERED_SCHEMA_V1");
         Assert.Equal("extract-default-prompt", fallbackProfile.ProfileId);
 
         // Explicit override selects finetuned candidate profile

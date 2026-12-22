@@ -1,0 +1,35 @@
+[
+  {
+    "targetSchema": "DG_BOOKING_V1",
+    "schemaVersion": "1.0",
+    "sourceType": null,
+    "sampleName": "DG_BOOKING_V1_Canonical_Class3",
+    "displayOrder": 1,
+    "isActive": true,
+    "derivedText": "[W_B001] DANGEROUS GOODS BOOKING REQUEST\n[W_B002] BOOKING NO: DG-SAMPLE-001\n[W_B003] SHIPPER: SAMPLE CHEM CORP.\n[W_B004] 24H EMERGENCY CONTACT: +886-800-000-111\n[W_B005] PORT OF LOADING: KAOHSIUNG\n[W_B006] PORT OF DISCHARGE: LOS ANGELES\n=== TABLE W_T1 ===\nRow 1:\n[W_T1_R1_C1] UN NO | [W_T1_R1_C2] CLASS | [W_T1_R1_C3] PSN | [W_T1_R1_C4] PG | [W_T1_R1_C5] FLASH POINT | [W_T1_R1_C6] GROSS WT | [W_T1_R1_C7] NET WT\nRow 2:\n[W_T1_R2_C1] UN 1993 | [W_T1_R2_C2] 3 | [W_T1_R2_C3] FLAMMABLE LIQUID, N.O.S. | [W_T1_R2_C4] II | [W_T1_R2_C5] 23 C | [W_T1_R2_C6] 500 KGS | [W_T1_R2_C7] 450 KGS",
+    "expectedJson": {
+      "schema": "DG_BOOKING_V1",
+      "schemaVersion": "1.0",
+      "bookingNo": { "rawValue": "DG-SAMPLE-001", "status": "PRESENT", "evidence": [{ "blockId": "W_B002", "quote": "BOOKING NO: DG-SAMPLE-001" }] },
+      "shipper": { "rawValue": "SAMPLE CHEM CORP.", "status": "PRESENT", "evidence": [{ "blockId": "W_B003", "quote": "SHIPPER: SAMPLE CHEM CORP." }] },
+      "emergencyContact": { "rawValue": "+886-800-000-111", "status": "PRESENT", "evidence": [{ "blockId": "W_B004", "quote": "24H EMERGENCY CONTACT: +886-800-000-111" }] },
+      "portOfLoading": { "rawValue": "KAOHSIUNG", "status": "PRESENT", "evidence": [{ "blockId": "W_B005", "quote": "PORT OF LOADING: KAOHSIUNG" }] },
+      "portOfDischarge": { "rawValue": "LOS ANGELES", "status": "PRESENT", "evidence": [{ "blockId": "W_B006", "quote": "PORT OF DISCHARGE: LOS ANGELES" }] },
+      "dgItems": {
+        "status": "PRESENT",
+        "items": [
+          {
+            "unNumber": { "rawValue": "UN 1993", "status": "PRESENT", "evidence": [{ "blockId": "W_T1_R2_C1", "quote": "UN 1993" }] },
+            "imdgClass": { "rawValue": "3", "status": "PRESENT", "evidence": [{ "blockId": "W_T1_R2_C2", "quote": "3" }] },
+            "properShippingName": { "rawValue": "FLAMMABLE LIQUID, N.O.S.", "status": "PRESENT", "evidence": [{ "blockId": "W_T1_R2_C3", "quote": "FLAMMABLE LIQUID, N.O.S." }] },
+            "packingGroup": { "rawValue": "II", "status": "PRESENT", "evidence": [{ "blockId": "W_T1_R2_C4", "quote": "II" }] },
+            "flashPoint": { "rawValue": "23 C", "status": "PRESENT", "evidence": [{ "blockId": "W_T1_R2_C5", "quote": "23 C" }] },
+            "grossWeight": { "rawValue": "500 KGS", "status": "PRESENT", "evidence": [{ "blockId": "W_T1_R2_C6", "quote": "500 KGS" }] },
+            "netWeight": { "rawValue": "450 KGS", "status": "PRESENT", "evidence": [{ "blockId": "W_T1_R2_C7", "quote": "450 KGS" }] }
+          }
+        ],
+        "evidence": [{ "blockId": "W_T1_R1_C1", "quote": "UN NO" }]
+      }
+    }
+  }
+]

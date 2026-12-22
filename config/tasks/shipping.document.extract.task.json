@@ -6,11 +6,15 @@
   "inputContract": "DocumentRepresentationRef",
   "outputContract": "EvidenceBackedExtractionJson",
   "supportedSchemas": [
-    "SI_V1"
+    "SI_V1",
+    "OOG_V1",
+    "DG_BOOKING_V1"
   ],
   "defaultModelProfile": "extract-default-prompt",
   "schemaModelOverrides": {
-    "SI_V1": "si-v1-prompt-llama31"
+    "SI_V1": "si-v1-prompt-llama31",
+    "OOG_V1": "oog-v1-prompt-llama31",
+    "DG_BOOKING_V1": "dg-booking-v1-prompt-llama31"
   },
   "enabled": true
 }

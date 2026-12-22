@@ -1,0 +1,34 @@
+[
+  {
+    "targetSchema": "OOG_V1",
+    "schemaVersion": "1.0",
+    "sourceType": null,
+    "sampleName": "OOG_V1_Canonical_FlatRack",
+    "displayOrder": 1,
+    "isActive": true,
+    "derivedText": "[W_B001] OUT OF GAUGE (OOG) CARGO REQUEST\n[W_B002] BOOKING NO: OOG-SAMPLE-001\n[W_B003] SHIPPER: SAMPLE HEAVY INDUSTRIES LTD.\n[W_B004] PORT OF LOADING: KAOHSIUNG\n[W_B005] PORT OF DISCHARGE: LOS ANGELES\n[W_B006] COMMODITY: CNC MACHINING CENTER\n=== TABLE W_T1 ===\nRow 1:\n[W_T1_R1_C1] EQUIPMENT | [W_T1_R1_C2] LENGTH | [W_T1_R1_C3] WIDTH | [W_T1_R1_C4] HEIGHT | [W_T1_R1_C5] WEIGHT | [W_T1_R1_C6] OH\nRow 2:\n[W_T1_R2_C1] 40FR | [W_T1_R2_C2] 1120 cm | [W_T1_R2_C3] 300 cm | [W_T1_R2_C4] 280 cm | [W_T1_R2_C5] 22000 KGS | [W_T1_R2_C6] 50 cm",
+    "expectedJson": {
+      "schema": "OOG_V1",
+      "schemaVersion": "1.0",
+      "bookingNo": { "rawValue": "OOG-SAMPLE-001", "status": "PRESENT", "evidence": [{ "blockId": "W_B002", "quote": "BOOKING NO: OOG-SAMPLE-001" }] },
+      "shipper": { "rawValue": "SAMPLE HEAVY INDUSTRIES LTD.", "status": "PRESENT", "evidence": [{ "blockId": "W_B003", "quote": "SHIPPER: SAMPLE HEAVY INDUSTRIES LTD." }] },
+      "portOfLoading": { "rawValue": "KAOHSIUNG", "status": "PRESENT", "evidence": [{ "blockId": "W_B004", "quote": "PORT OF LOADING: KAOHSIUNG" }] },
+      "portOfDischarge": { "rawValue": "LOS ANGELES", "status": "PRESENT", "evidence": [{ "blockId": "W_B005", "quote": "PORT OF DISCHARGE: LOS ANGELES" }] },
+      "commodity": { "rawValue": "CNC MACHINING CENTER", "status": "PRESENT", "evidence": [{ "blockId": "W_B006", "quote": "COMMODITY: CNC MACHINING CENTER" }] },
+      "oogItems": {
+        "status": "PRESENT",
+        "items": [
+          {
+            "equipmentType": { "rawValue": "40FR", "status": "PRESENT", "evidence": [{ "blockId": "W_T1_R2_C1", "quote": "40FR" }] },
+            "cargoLength": { "rawValue": "1120 cm", "status": "PRESENT", "evidence": [{ "blockId": "W_T1_R2_C2", "quote": "1120 cm" }] },
+            "cargoWidth": { "rawValue": "300 cm", "status": "PRESENT", "evidence": [{ "blockId": "W_T1_R2_C3", "quote": "300 cm" }] },
+            "cargoHeight": { "rawValue": "280 cm", "status": "PRESENT", "evidence": [{ "blockId": "W_T1_R2_C4", "quote": "280 cm" }] },
+            "cargoWeight": { "rawValue": "22000 KGS", "status": "PRESENT", "evidence": [{ "blockId": "W_T1_R2_C5", "quote": "22000 KGS" }] },
+            "overHeight": { "rawValue": "50 cm", "status": "PRESENT", "evidence": [{ "blockId": "W_T1_R2_C6", "quote": "50 cm" }] }
+          }
+        ],
+        "evidence": [{ "blockId": "W_T1_R1_C1", "quote": "EQUIPMENT" }]
+      }
+    }
+  }
+]

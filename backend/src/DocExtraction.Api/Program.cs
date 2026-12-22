@@ -137,11 +137,11 @@ var app = builder.Build();
 using (var scope = app.Services.CreateScope())
 {
     var dbContext = scope.ServiceProvider.GetRequiredService<DocEngineDbContext>();
-    await DbInitializer.InitializeAsync(dbContext);
+    var schemaRegistry = scope.ServiceProvider.GetRequiredService<ISchemaRegistry>();
+    await DbInitializer.InitializeAsync(dbContext, schemaRegistry: schemaRegistry);
 
     var sampleRepo = scope.ServiceProvider.GetRequiredService<ICanonicalSampleRepository>();
     var configProvider = scope.ServiceProvider.GetRequiredService<IExtractionConfigProvider>();
-    var schemaRegistry = scope.ServiceProvider.GetRequiredService<ISchemaRegistry>();
     var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
     await CanonicalSampleSeeder.SeedAsync(sampleRepo, configProvider, logger, schemaRegistry: schemaRegistry);
 }

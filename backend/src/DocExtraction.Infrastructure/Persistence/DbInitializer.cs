@@ -1,4 +1,5 @@
 using System.Data;
+using DocExtraction.Application.SchemaSpec;
 using Microsoft.EntityFrameworkCore;
 
 namespace DocExtraction.Infrastructure.Persistence;
@@ -14,7 +15,10 @@ public static class DbInitializer
         ("classification_json", "TEXT NULL")
     };
 
-    public static async Task InitializeAsync(DocEngineDbContext context, CancellationToken cancellationToken = default)
+    public static async Task InitializeAsync(
+        DocEngineDbContext context,
+        CancellationToken cancellationToken = default,
+        ISchemaRegistry? schemaRegistry = null)
     {
         // Ensure database directory exists (skip for in-memory SQLite)
         var connectionString = context.Database.GetConnectionString();
@@ -41,7 +45,7 @@ public static class DbInitializer
         await context.Database.EnsureCreatedAsync(cancellationToken);
 
         // Idempotently upgrade pre-existing V1 SQLite databases in place without losing data
-        await ApplyIdempotentSchemaUpgradesAsync(context, cancellationToken);
+        await ApplyIdempotentSchemaUpgradesAsync(context, schemaRegistry, cancellationToken);
 
         // Configure SQLite PRAGMAs for durability and performance
         await context.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys = ON;", cancellationToken);
@@ -51,6 +55,7 @@ public static class DbInitializer
 
     private static async Task ApplyIdempotentSchemaUpgradesAsync(
         DocEngineDbContext context,
+        ISchemaRegistry? schemaRegistry,
         CancellationToken cancellationToken)
     {
         var conn = context.Database.GetDbConnection();
@@ -172,6 +177,24 @@ public static class DbInitializer
                 conn,
                 "CREATE INDEX IF NOT EXISTS idx_si_containers_header ON si_containers (si_header_id);",
                 cancellationToken);
+
+            // 5. Generic DDL bootstrap: apply source.ddl.sql for any enabled schema pack in local SQLite dev/test DB
+            if (schemaRegistry != null)
+            {
+                foreach (var spec in schemaRegistry.ListSchemas(includeDisabled: false))
+                {
+                    var packDir = schemaRegistry.ResolvePackDirectory(spec.TargetSchema);
+                    if (string.IsNullOrWhiteSpace(packDir)) continue;
+                    var ddlPath = Path.Combine(packDir, "source.ddl.sql");
+                    if (!File.Exists(ddlPath)) continue;
+
+                    var ddlSql = await File.ReadAllTextAsync(ddlPath, cancellationToken);
+                    if (!string.IsNullOrWhiteSpace(ddlSql))
+                    {
+                        await ExecuteNonQueryAsync(conn, ddlSql, cancellationToken);
+                    }
+                }
+            }
         }
         finally
         {
