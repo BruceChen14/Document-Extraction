@@ -1,0 +1,14 @@
+{
+  "taskId": "shipping.document.classify",
+  "version": "1.0",
+  "displayName": "Shipping Document Auto-Classification",
+  "description": "Classifies a single parsed shipping document into an enabled schema (e.g. SI_V1, OOG_V1, DG_BOOKING_V1), detects cover-only forwarding emails, or routes ambiguous cases to human review.",
+  "inputContract": "DocumentRepresentationRef",
+  "outputContract": "DocumentClassificationJson",
+  "supportedSchemas": [
+    "AUTO"
+  ],
+  "defaultModelProfile": "classify-default-prompt",
+  "schemaModelOverrides": {},
+  "enabled": true
+}

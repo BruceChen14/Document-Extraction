@@ -3,6 +3,12 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace DocExtraction.Api.Controllers;
 
+public sealed class ValidateSpecRequest
+{
+    public DocumentSchemaSpec Spec { get; set; } = new();
+    public string? DdlSql { get; set; }
+}
+
 [ApiController]
 [Route("api/schemas")]
 public class SchemasController : ControllerBase
@@ -12,6 +18,41 @@ public class SchemasController : ControllerBase
     public SchemasController(ISchemaRegistry schemaRegistry)
     {
         _schemaRegistry = schemaRegistry;
+    }
+
+    [HttpPost("draft-from-ddl")]
+    [ProducesResponseType(typeof(DdlDraftGenerationResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public IActionResult DraftFromDdl([FromBody] DdlDraftGenerationRequest request)
+    {
+        if (request == null || string.IsNullOrWhiteSpace(request.DdlSql) || string.IsNullOrWhiteSpace(request.TargetSchema))
+        {
+            return BadRequest(new { error = "Both targetSchema and ddlSql are required." });
+        }
+
+        try
+        {
+            var result = SchemaDraftGenerator.GenerateDraftFromDdl(request);
+            return Ok(result);
+        }
+        catch (Exception ex) when (ex is ArgumentException or FormatException)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
+    [HttpPost("validate-spec")]
+    [ProducesResponseType(typeof(SpecValidationReport), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public IActionResult ValidateSpec([FromBody] ValidateSpecRequest request)
+    {
+        if (request?.Spec == null)
+        {
+            return BadRequest(new { error = "Spec payload is required." });
+        }
+
+        var report = SchemaDraftGenerator.ValidateSpec(request.Spec, request.DdlSql);
+        return Ok(report);
     }
 
     [HttpGet]

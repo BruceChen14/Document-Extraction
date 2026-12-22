@@ -94,6 +94,29 @@
       "notes": "Zero-shot prompt baseline for benchmark ablation"
     },
     {
+      "profileId": "classify-default-prompt",
+      "provider": "Ollama",
+      "modelName": "llama3.1:latest",
+      "modelVersion": "base-8b-q4km",
+      "inferenceMode": "prompt",
+      "promptMode": "zero_shot",
+      "promptVersion": "CLASSIFY_V1",
+      "useFewShot": false,
+      "canonicalSampleLimit": 0,
+      "useJsonSchemaFormat": true,
+      "temperature": 0.0,
+      "contextWindow": 4096,
+      "maxOutputTokens": 512,
+      "applicableTasks": [
+        "shipping.document.classify"
+      ],
+      "applicableSchemas": [
+        "*"
+      ],
+      "status": "ACTIVE",
+      "notes": "Lightweight zero-shot profile for fallback single-case document classification"
+    },
+    {
       "profileId": "shipping-doc-lora-v1",
       "provider": "Ollama",
       "modelName": "shipping-doc-extractor:v1",

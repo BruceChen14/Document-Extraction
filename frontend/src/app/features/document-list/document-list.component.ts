@@ -21,10 +21,11 @@ import { DocumentSummary, SchemaSummaryItem } from '../../core/models/document.m
     <!-- Upload Card -->
     <div class="card upload-bar">
       <div class="upload-fields">
-        <input type="file" accept=".pdf,.eml,.png,.jpg,.jpeg" (change)="onFileSelected($event)" />
+        <input type="file" accept=".pdf,.docx,.eml,.msg,.png,.jpg,.jpeg" (change)="onFileSelected($event)" />
         <label class="inline-field">
           Schema:
           <select [ngModel]="targetSchema()" (ngModelChange)="onUploadSchemaChange($event)">
+            <option value="AUTO">AUTO (Auto Classify)</option>
             @for (sch of schemas(); track sch.targetSchema) {
               <option [value]="sch.targetSchema">
                 {{ sch.targetSchema }} ({{ sch.displayName }})
@@ -111,7 +112,10 @@ import { DocumentSummary, SchemaSummaryItem } from '../../core/models/document.m
                     @if (doc.status === 'RECEIVED') {
                       <button class="btn btn-sm" (click)="runAction('parse', doc.docId)" [disabled]="busy()">Parse</button>
                     }
-                    @if (doc.status === 'PARSED') {
+                    @if (doc.status === 'PARSED' && doc.targetSchema === 'AUTO') {
+                      <button class="btn btn-sm btn-primary" (click)="runAction('classify', doc.docId)" [disabled]="busy()">Classify</button>
+                    }
+                    @if (doc.status === 'PARSED' && doc.targetSchema !== 'AUTO') {
                       <button class="btn btn-sm" (click)="runAction('extract', doc.docId)" [disabled]="busy()">Extract (LLM)</button>
                     }
                     @if (doc.status === 'EXTRACTED') {
@@ -173,6 +177,7 @@ export class DocumentListComponent implements OnInit {
     'RECEIVED',
     'PROCESSING_FAILED',
     'REJECTED',
+    'SKIPPED',
   ];
 
   schemas = signal<SchemaSummaryItem[]>([
@@ -283,18 +288,20 @@ export class DocumentListComponent implements OnInit {
       });
   }
 
-  runAction(action: 'parse' | 'extract' | 'validate' | 'retry', docId: string): void {
+  runAction(action: 'parse' | 'classify' | 'extract' | 'validate' | 'retry', docId: string): void {
     this.busy.set(true);
-    this.statusMsg.set(`Running ${action.toUpperCase()} on ${docId}... (LLM extraction may take ~45s)`);
+    this.statusMsg.set(`Running ${action.toUpperCase()} on ${docId}... (LLM inference may take ~45s)`);
 
     const obs =
       action === 'parse'
         ? this.api.parseDocument(docId)
-        : action === 'extract'
-          ? this.api.extractDocument(docId)
-          : action === 'validate'
-            ? this.api.validateDocument(docId)
-            : this.api.retryDocument(docId);
+        : action === 'classify'
+          ? this.api.classifyDocument(docId)
+          : action === 'extract'
+            ? this.api.extractDocument(docId)
+            : action === 'validate'
+              ? this.api.validateDocument(docId)
+              : this.api.retryDocument(docId);
 
     obs.subscribe({
       next: (res) => {

@@ -7,7 +7,9 @@ from pathlib import Path
 from typing import Optional
 
 from document_parser.config import ParserConfig
+from document_parser.docx_parser import parse_docx_document
 from document_parser.email_parser import parse_eml_document
+from document_parser.msg_parser import parse_msg_document
 from document_parser.pdf_parser import (
     FileCorruptedError,
     parse_image_document,
@@ -58,6 +60,24 @@ def parse_document(
             attachments_dir=attachments_dir,
             config=config,
         )
+    if ext == ".msg":
+        return parse_msg_document(
+            file_path=path,
+            doc_id=doc_id,
+            target_schema=target_schema,
+            schema_version=schema_version,
+            attachments_dir=attachments_dir,
+            config=config,
+        )
+    if ext == ".docx":
+        return parse_docx_document(
+            file_path=path,
+            doc_id=doc_id,
+            target_schema=target_schema,
+            schema_version=schema_version,
+            requested_source_type=source_type,
+            config=config,
+        )
     if ext in {".png", ".jpg", ".jpeg", ".tif", ".tiff"}:
         return parse_image_document(
             file_path=path,
@@ -69,7 +89,7 @@ def parse_document(
         )
 
     raise UnsupportedFileTypeError(
-        f"Unsupported file extension '{ext}'. Supported types: .pdf, .eml, .png, .jpg, .jpeg, .tif, .tiff."
+        f"Unsupported file extension '{ext}'. Supported types: .pdf, .docx, .eml, .msg, .png, .jpg, .jpeg, .tif, .tiff."
     )
 
 

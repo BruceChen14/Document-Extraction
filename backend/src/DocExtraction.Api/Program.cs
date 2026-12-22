@@ -111,11 +111,12 @@ builder.Services.AddHostedService<OutboxDispatcherBackgroundService>();
 builder.Services.AddScoped<IMetricsRepository, MetricsRepository>();
 builder.Services.AddScoped<MetricsService>();
 
-// Configure Phase V2-1 Domain-native Core (Task Registry, Model Registry, Task Runtime)
+// Configure Phase V2-1 / V2-3 Domain-native Core (Task Registry, Model Registry, Task Runtime)
 builder.Services.AddSingleton<ITaskRegistry, FileTaskRegistry>();
 builder.Services.AddSingleton<IModelRegistry, FileModelRegistry>();
 builder.Services.AddScoped<ITaskExecutionRepository, TaskExecutionRepository>();
 builder.Services.AddScoped<IDomainTaskHandler, ShippingDocumentExtractTaskHandler>();
+builder.Services.AddScoped<IDomainTaskHandler, ShippingDocumentClassifyTaskHandler>();
 builder.Services.AddScoped<ITaskRuntime, TaskRuntime>();
 
 // CORS for Angular review UI

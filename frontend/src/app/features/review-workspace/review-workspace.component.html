@@ -39,7 +39,7 @@
   }
 
   <div class="split-workspace">
-    <!-- LEFT PANE: Original PDF / Email Viewer -->
+    <!-- LEFT PANE: Original PDF / Email / Structured DOCX Viewer -->
     <section class="left-pane">
       @if (isEmail()) {
         <app-email-viewer
@@ -49,6 +49,14 @@
           [manualSelectFieldPath]="manualSelectFieldPath()"
           (manualTextSelected)="onManualEmailTextSelected($event)"
         ></app-email-viewer>
+      } @else if (isDocx()) {
+        <app-structured-block-viewer
+          [pages]="doc.representation?.pages ?? []"
+          sourceLabel="DOCX"
+          [highlightedBlockIds]="highlightedEmailBlockIds()"
+          [manualSelectFieldPath]="manualSelectFieldPath()"
+          (manualBlockSelected)="onManualStructuredBlockSelected($event)"
+        ></app-structured-block-viewer>
       } @else {
         <app-pdf-viewer
           [pdfUrl]="pdfSourceUrl()"
@@ -76,6 +84,19 @@
               </button>
             }
           </div>
+          @if (!isReadOnly() && availableSchemas().length > 0) {
+            <div style="margin-top: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <span>Reclassify as:</span>
+              <select [ngModel]="reclassifySchema()" (ngModelChange)="reclassifySchema.set($event)" style="padding: 4px 8px; border-radius: 5px;">
+                @for (sch of availableSchemas(); track sch.targetSchema) {
+                  <option [value]="sch.targetSchema">{{ sch.targetSchema }} ({{ sch.displayName }})</option>
+                }
+              </select>
+              <button type="button" class="btn btn-sm btn-primary" (click)="reclassifyAndExtract()" [disabled]="saving()">
+                ↻ Reclassify &amp; Re-extract
+              </button>
+            </div>
+          }
         } @else {
           <strong>✓ Zero Blocking Errors</strong>
           <span>Ready to approve (backend will re-validate on submit).</span>

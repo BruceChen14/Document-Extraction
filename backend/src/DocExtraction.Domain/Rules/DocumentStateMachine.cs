@@ -20,6 +20,8 @@ public static class DocumentStateMachine
         [DocumentStatus.PARSED] = new()
         {
             DocumentStatus.EXTRACTING,
+            DocumentStatus.PENDING_REVIEW,
+            DocumentStatus.SKIPPED,
             DocumentStatus.PROCESSING_FAILED
         },
         [DocumentStatus.EXTRACTING] = new()
@@ -38,6 +40,8 @@ public static class DocumentStateMachine
         {
             DocumentStatus.HUMAN_APPROVED,
             DocumentStatus.REJECTED,
+            DocumentStatus.PARSED,
+            DocumentStatus.EXTRACTING,
             DocumentStatus.PROCESSING_FAILED
         },
         [DocumentStatus.AUTO_APPROVED] = new()
@@ -61,7 +65,8 @@ public static class DocumentStateMachine
             DocumentStatus.REJECTED
         },
         [DocumentStatus.DISPATCHED] = new(),
-        [DocumentStatus.REJECTED] = new()
+        [DocumentStatus.REJECTED] = new(),
+        [DocumentStatus.SKIPPED] = new()
     };
 
     public static bool CanTransition(DocumentStatus current, DocumentStatus target)

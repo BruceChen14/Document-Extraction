@@ -13,5 +13,6 @@ public enum DocumentStatus
     DISPATCH_PENDING,
     DISPATCHED,
     PROCESSING_FAILED,
-    REJECTED
+    REJECTED,
+    SKIPPED
 }

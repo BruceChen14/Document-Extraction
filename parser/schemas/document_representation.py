@@ -24,7 +24,7 @@ class DocumentBlock(BaseModel):
     reading_order: int
     bbox: Optional[list[float]] = None
     polygon: Optional[list[list[float]]] = None
-    source_method: Literal["PDF_NATIVE", "OCR", "EMAIL_TEXT", "EMAIL_HTML"] = "PDF_NATIVE"
+    source_method: Literal["PDF_NATIVE", "OCR", "EMAIL_TEXT", "EMAIL_HTML", "DOCX_NATIVE"] = "PDF_NATIVE"
     ocr_confidence: Optional[float] = None
     table_id: Optional[str] = None
     row: Optional[int] = None
@@ -56,7 +56,7 @@ class PageRepresentation(BaseModel):
     height_points: float
     rotation: int = 0
     coordinate_system: Literal["NORMALIZED_TOP_LEFT"] = "NORMALIZED_TOP_LEFT"
-    source_method: Literal["PDF_NATIVE", "OCR", "HYBRID"] = "PDF_NATIVE"
+    source_method: Literal["PDF_NATIVE", "OCR", "HYBRID", "DOCX_NATIVE"] = "PDF_NATIVE"
     quality_metrics: Optional[PageQualityMetrics] = None
     blocks: list[DocumentBlock] = Field(default_factory=list)
 
@@ -93,7 +93,7 @@ class AttachmentMetadata(BaseModel):
 class DocumentRepresentation(BaseModel):
     representation_version: str = "1.0"
     doc_id: str
-    source_type: Literal["PDF_NATIVE", "PDF_SCANNED", "EMAIL", "EMAIL_ATTACHMENT", "IMAGE"]
+    source_type: Literal["PDF_NATIVE", "PDF_SCANNED", "EMAIL", "EMAIL_ATTACHMENT", "IMAGE", "DOCX"]
     target_schema: str = "SI_V1"
     schema_version: str = "1.0"
     created_at: str = Field(

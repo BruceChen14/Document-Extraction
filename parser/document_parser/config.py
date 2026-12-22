@@ -27,6 +27,9 @@ class ParserConfig:
     quality: QualityThresholds = field(default_factory=QualityThresholds)
     supported_attachment_extensions: tuple[str, ...] = (
         ".pdf",
+        ".docx",
+        ".eml",
+        ".msg",
         ".png",
         ".jpg",
         ".jpeg",

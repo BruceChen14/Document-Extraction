@@ -13,6 +13,7 @@ import {
   ReviewDetailResponse,
   SchemaChildGroupSpec,
   SchemaFieldSpec,
+  SchemaSummaryItem,
   ValidationIssue,
 } from '../../core/models/document.model';
 import {
@@ -23,11 +24,15 @@ import {
   EmailViewerComponent,
   ManualEmailSelection,
 } from './components/email-viewer/email-viewer.component';
+import {
+  ManualBlockSelection,
+  StructuredBlockViewerComponent,
+} from './components/structured-block-viewer/structured-block-viewer.component';
 
 @Component({
   selector: 'app-review-workspace',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, PdfViewerComponent, EmailViewerComponent],
+  imports: [CommonModule, FormsModule, RouterLink, PdfViewerComponent, EmailViewerComponent, StructuredBlockViewerComponent],
   templateUrl: './review-workspace.component.html',
   styleUrl: './review-workspace.component.css',
 })
@@ -55,6 +60,8 @@ export class ReviewWorkspaceComponent implements OnInit {
   showRejectDialog = signal(false);
   rejectReason = signal('');
   toastMessage = signal<{ type: 'success' | 'error'; text: string } | null>(null);
+  availableSchemas = signal<SchemaSummaryItem[]>([]);
+  reclassifySchema = signal('SI_V1');
 
   private blockIndex = new Map<string, { block: DocumentBlock; page: number }>();
 
@@ -70,6 +77,7 @@ export class ReviewWorkspaceComponent implements OnInit {
   ]);
 
   isEmail = computed(() => this.detail()?.sourceType === 'EMAIL');
+  isDocx = computed(() => this.detail()?.sourceType === 'DOCX');
   isReadOnly = computed(() => this.detail()?.status !== 'PENDING_REVIEW');
 
   pdfSourceUrl = computed(() => (this.docId() ? this.api.getSourceUrl(this.docId()) : ''));
@@ -185,22 +193,37 @@ export class ReviewWorkspaceComponent implements OnInit {
         }
         this.loading.set(false);
 
-        // Load authoritative Schema Spec from backend Registry
-        this.api.getSchemaSpec(res.targetSchema, res.schemaVersion).subscribe({
-          next: (spec) => {
-            if (spec?.header?.fields) {
-              this.schemaSpec.set(spec);
-              const current = this.working();
-              if (current) {
-                this.ensureExtractionMatchesSpec(current, spec);
-                this.working.set({ ...current });
+        // Load authoritative Schema Spec from backend Registry (skip when AUTO)
+        if (res.targetSchema && res.targetSchema !== 'AUTO') {
+          this.api.getSchemaSpec(res.targetSchema, res.schemaVersion).subscribe({
+            next: (spec) => {
+              if (spec?.header?.fields) {
+                this.schemaSpec.set(spec);
+                const current = this.working();
+                if (current) {
+                  this.ensureExtractionMatchesSpec(current, spec);
+                  this.working.set({ ...current });
+                }
               }
-            }
-          },
-          error: () => {
-            // Keep synthesized fallback spec cleanly
-          },
-        });
+            },
+            error: () => {
+              // Keep synthesized fallback spec cleanly
+            },
+          });
+        }
+
+        // Load available schemas for Reclassify selector when classification is needed
+        if (res.targetSchema === 'AUTO' || (res.validationIssues ?? []).some((i) => i.errorCode === 'CLASSIFICATION_REQUIRED')) {
+          this.api.listSchemas(false).subscribe({
+            next: (schRes) => {
+              this.availableSchemas.set(schRes.schemas ?? []);
+              if (schRes.schemas?.length) {
+                this.reclassifySchema.set(schRes.schemas[0].targetSchema);
+              }
+            },
+            error: () => {},
+          });
+        }
       },
       error: (err) => {
         this.loading.set(false);
@@ -369,6 +392,56 @@ export class ReviewWorkspaceComponent implements OnInit {
     this.toastMessage.set({
       type: 'success',
       text: `Attached Manual Email Evidence to ${sel.fieldPath}.`,
+    });
+  }
+
+  onManualStructuredBlockSelected(sel: ManualBlockSelection): void {
+    const w = this.working();
+    if (!w) return;
+    const field = this.getFieldByPath(w, sel.fieldPath);
+    if (!field) return;
+
+    field.origin = 'MANUAL';
+    field.evidence = [
+      ...(field.evidence ?? []),
+      {
+        blockId: sel.blockId,
+        quote: sel.quote,
+      },
+    ];
+    if (!field.rawValue) {
+      field.rawValue = sel.quote;
+      field.status = 'PRESENT';
+    }
+
+    this.manualSelectFieldPath.set(null);
+    this.working.set({ ...w });
+    this.toastMessage.set({
+      type: 'success',
+      text: `Attached Block Evidence (${sel.blockId}) to ${sel.fieldPath}.`,
+    });
+  }
+
+  reclassifyAndExtract(): void {
+    if (!this.docId() || !this.reclassifySchema()) return;
+    this.saving.set(true);
+    this.toastMessage.set(null);
+    this.api.reclassifyDocument(this.docId(), this.reclassifySchema(), this.reviewer(), true).subscribe({
+      next: (res) => {
+        this.saving.set(false);
+        this.toastMessage.set({
+          type: 'success',
+          text: `Reclassified to ${res.targetSchema} and triggered re-extraction (status=${res.status}).`,
+        });
+        this.loadDetail(this.docId());
+      },
+      error: (err) => {
+        this.saving.set(false);
+        this.toastMessage.set({
+          type: 'error',
+          text: err?.error?.error || 'Reclassification failed.',
+        });
+      },
     });
   }
 

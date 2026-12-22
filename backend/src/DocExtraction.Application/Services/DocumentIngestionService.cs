@@ -30,19 +30,23 @@ public class DocumentIngestionService
             throw new ArgumentException("Target schema must be specified.", nameof(request.TargetSchema));
         }
 
-        // Dynamic Schema Registry validation (with V1 SI_V1 fallback when registry is not injected in legacy tests)
+        // Dynamic Schema Registry validation (supports TargetSchema = "AUTO" for V2-3 auto-classification)
         var normalizedSchema = request.TargetSchema.Trim().ToUpperInvariant();
         var rawVer = string.IsNullOrWhiteSpace(request.SchemaVersion) ? "1.0" : request.SchemaVersion.Trim();
         var schemaVersion = rawVer == "1" ? "1.0" : rawVer;
 
-        if (_schemaRegistry != null)
+        if (normalizedSchema == "AUTO")
+        {
+            schemaVersion = "1.0";
+        }
+        else if (_schemaRegistry != null)
         {
             var spec = _schemaRegistry.GetSpec(normalizedSchema);
             if (spec == null || !spec.Enabled)
             {
                 var supported = string.Join(", ", _schemaRegistry.ListSchemas().Select(s => s.TargetSchema));
                 throw new NotSupportedException(
-                    $"Target schema '{request.TargetSchema}' is not supported or is disabled. Supported schemas: {supported}.");
+                    $"Target schema '{request.TargetSchema}' is not supported or is disabled. Supported schemas: {supported}, AUTO.");
             }
 
             if (!_schemaRegistry.IsSupported(normalizedSchema, schemaVersion))
@@ -57,7 +61,7 @@ public class DocumentIngestionService
         {
             if (normalizedSchema != "SI_V1")
             {
-                throw new NotSupportedException($"Target schema '{request.TargetSchema}' is not supported. Supported schemas: SI_V1.");
+                throw new NotSupportedException($"Target schema '{request.TargetSchema}' is not supported. Supported schemas: SI_V1, AUTO.");
             }
             if (schemaVersion != "1.0")
             {
@@ -146,8 +150,9 @@ public class DocumentIngestionService
         {
             ".pdf" => SourceType.PDF_NATIVE,
             ".eml" or ".msg" => SourceType.EMAIL,
+            ".docx" => SourceType.DOCX,
             ".png" or ".jpg" or ".jpeg" or ".tif" or ".tiff" => SourceType.IMAGE,
-            _ => throw new NotSupportedException($"Unsupported file type '{ext}'. Supported extensions: .pdf, .eml, .png, .jpg, .jpeg.")
+            _ => throw new NotSupportedException($"Unsupported file type '{ext}'. Supported extensions: .pdf, .docx, .eml, .msg, .png, .jpg, .jpeg.")
         };
     }
 }

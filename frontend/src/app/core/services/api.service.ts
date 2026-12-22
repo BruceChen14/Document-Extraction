@@ -123,6 +123,23 @@ export class ApiService {
     return this.http.post(`${this.baseUrl}/documents/${encodeURIComponent(docId)}/retry`, null);
   }
 
+  classifyDocument(docId: string): Observable<any> {
+    return this.http.post(`${this.baseUrl}/documents/${encodeURIComponent(docId)}/classify`, null);
+  }
+
+  reclassifyDocument(
+    docId: string,
+    targetSchema: string,
+    reviewer: string,
+    autoExtract = true
+  ): Observable<any> {
+    return this.http.post(`${this.baseUrl}/documents/${encodeURIComponent(docId)}/reclassify`, {
+      targetSchema,
+      reviewer,
+      autoExtract,
+    });
+  }
+
   // ---- Reviews ----
   getReviewQueue(): Observable<ReviewQueueItem[]> {
     return this.http.get<ReviewQueueItem[]>(`${this.baseUrl}/reviews`);
