@@ -24,6 +24,11 @@ public sealed class ReclassifyDocumentRequest
     public bool AutoExtract { get; set; } = false;
 }
 
+public sealed class UpdateTemplateGroupRequest
+{
+    public string? TemplateGroup { get; set; }
+}
+
 [ApiController]
 [Route("api/[controller]")]
 public class DocumentsController : ControllerBase
@@ -268,6 +273,31 @@ public class DocumentsController : ControllerBase
         {
             return NotFound(new { error = ex.Message });
         }
+    }
+
+    [HttpPatch("{docId}/template-group")]
+    public async Task<IActionResult> UpdateTemplateGroup(
+        string docId,
+        [FromBody] UpdateTemplateGroupRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var doc = await _documentRepository.GetByIdAsync(docId, includeDetails: false, cancellationToken);
+        if (doc == null)
+        {
+            return NotFound(new { error = $"Document '{docId}' not found." });
+        }
+
+        doc.TemplateGroup = string.IsNullOrWhiteSpace(request?.TemplateGroup)
+            ? null
+            : request.TemplateGroup.Trim();
+        doc.UpdatedAt = DateTime.UtcNow;
+        await _documentRepository.SaveChangesAsync(cancellationToken);
+
+        return Ok(new
+        {
+            docId = doc.DocId,
+            templateGroup = doc.TemplateGroup
+        });
     }
 
     [HttpPost("{docId}/classify")]

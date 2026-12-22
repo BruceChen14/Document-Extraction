@@ -110,6 +110,7 @@ builder.Services.AddHostedService<OutboxDispatcherBackgroundService>();
 // Configure Phase 7 Metrics & Auto-Approval Sampling Audit
 builder.Services.AddScoped<IMetricsRepository, MetricsRepository>();
 builder.Services.AddScoped<MetricsService>();
+builder.Services.AddScoped<DatasetExportService>();
 
 // Configure Phase V2-1 / V2-3 Domain-native Core (Task Registry, Model Registry, Task Runtime)
 builder.Services.AddSingleton<ITaskRegistry, FileTaskRegistry>();

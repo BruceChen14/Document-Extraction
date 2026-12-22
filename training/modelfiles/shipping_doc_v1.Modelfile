@@ -1,0 +1,10 @@
+# Ollama Modelfile template for Phase V2-6 specialized shipping extraction model
+# Import merged GGUF with:
+#   ollama create shipping-doc-extractor:v1 -f training/modelfiles/shipping_doc_v1.Modelfile
+
+FROM ./shipping-doc-extractor-v1-q4_k_m.gguf
+
+PARAMETER temperature 0.0
+PARAMETER num_ctx 8192
+PARAMETER num_predict 4096
+PARAMETER stop "<|im_end|>"
