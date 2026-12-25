@@ -1,7 +1,7 @@
 # SDS 文件擷取與系統資料比對 — 技術方案評估報告
 
 > **文件用途：** 提供團隊與業務使用者、IT 部門討論 **SDS（Safety Data Sheet，安全資料表）欄位擷取與系統登打資料比對** 之技術選型，完整比較「**短 Prompt / Schema 契約控制**」與「**去除 Prompt 控制（Zero-Prompt）**」兩大陣營共五種實作路線，並釐清既有系統整合與公司 AI 資源合規條件。  
-> **關聯分支：** `SDS比對`（基於 `v2`）  
+> **關聯分支：** `SDS`（基於 `v2`）  
 > **關聯架構文件：**
 > - [Document_Extraction_V2_Spec.md](Document_Extraction_V2_Spec.md)
 > - [Domain_Native_AI_Core_Spec.md](Domain_Native_AI_Core_Spec.md)
