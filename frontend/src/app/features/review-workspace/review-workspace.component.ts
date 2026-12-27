@@ -53,6 +53,9 @@ export class ReviewWorkspaceComponent implements OnInit {
   activeFieldPath = signal<string | null>(null);
   targetPdfPage = signal<number | null>(null);
   manualSelectFieldPath = signal<string | null>(null);
+  errorsExpanded = signal(false);
+  focusBlockRequest = signal<{ blockId: string; nonce: number } | null>(null);
+  private focusNonce = 0;
 
   reviewer = signal('reviewer_local');
   reviewNote = signal('');
@@ -70,6 +73,9 @@ export class ReviewWorkspaceComponent implements OnInit {
 
   blockingErrors = computed(() =>
     this.issues().filter((i) => i.severity === 'BLOCKING_ERROR')
+  );
+  visibleBlockingErrors = computed(() =>
+    this.errorsExpanded() ? this.blockingErrors() : this.blockingErrors().slice(0, 3)
   );
   warnings = computed(() => this.issues().filter((i) => i.severity === 'WARNING'));
   distinctWarningCodes = computed(() => [
@@ -169,6 +175,7 @@ export class ReviewWorkspaceComponent implements OnInit {
   loadDetail(docId: string): void {
     this.loading.set(true);
     this.toastMessage.set(null);
+    this.errorsExpanded.set(false);
     this.api.getReviewDetail(docId).subscribe({
       next: (res) => {
         this.detail.set(res);
@@ -235,11 +242,39 @@ export class ReviewWorkspaceComponent implements OnInit {
     });
   }
 
+  toggleErrorsExpanded(): void {
+    this.errorsExpanded.set(!this.errorsExpanded());
+  }
+
   selectField(fieldPath: string): void {
     this.activeFieldPath.set(fieldPath);
     const matchingOverlay = this.overlays().find((o) => o.fieldPath === fieldPath);
     if (matchingOverlay) {
       this.targetPdfPage.set(matchingOverlay.page);
+    }
+  }
+
+  jumpToErrorField(fieldPath: string): void {
+    this.selectField(fieldPath);
+    setTimeout(() => {
+      const target = document.querySelector(`[data-field-path="${CSS.escape(fieldPath)}"]`);
+      target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 20);
+  }
+
+  focusEvidence(fieldPath: string, ev: { blockId?: string | null; page?: number | null }, event: Event): void {
+    event.stopPropagation();
+    this.activeFieldPath.set(fieldPath);
+    if (ev.page) {
+      this.targetPdfPage.set(ev.page);
+    } else if (ev.blockId) {
+      const entry = this.blockIndex.get(ev.blockId);
+      if (entry) {
+        this.targetPdfPage.set(entry.page);
+      }
+    }
+    if (ev.blockId) {
+      this.focusBlockRequest.set({ blockId: ev.blockId, nonce: ++this.focusNonce });
     }
   }
 
@@ -317,6 +352,14 @@ export class ReviewWorkspaceComponent implements OnInit {
     this.working.set({ ...this.working()! });
   }
 
+  removeEvidence(field: ExtractionField, index: number): void {
+    const w = this.working();
+    if (!w) return;
+    field.evidence = (field.evidence ?? []).filter((_, i) => i !== index);
+    field.origin = 'MANUAL';
+    this.working.set({ ...w });
+  }
+
   toggleManualEvidence(fieldPath: string): void {
     if (this.manualSelectFieldPath() === fieldPath) {
       this.manualSelectFieldPath.set(null);
@@ -375,13 +418,19 @@ export class ReviewWorkspaceComponent implements OnInit {
     if (!field) return;
 
     field.origin = 'MANUAL';
-    field.evidence = [
-      ...(field.evidence ?? []),
-      {
-        blockId: sel.blockId ?? null,
-        quote: sel.quote,
-      },
-    ];
+    const existing = field.evidence ?? [];
+    const alreadyExists = existing.some(
+      (e) => (e.blockId ?? null) === (sel.blockId ?? null) && e.quote === sel.quote
+    );
+    if (!alreadyExists) {
+      field.evidence = [
+        ...existing,
+        {
+          blockId: sel.blockId ?? null,
+          quote: sel.quote,
+        },
+      ];
+    }
     if (!field.rawValue) {
       field.rawValue = sel.quote;
       field.status = 'PRESENT';
@@ -391,7 +440,9 @@ export class ReviewWorkspaceComponent implements OnInit {
     this.working.set({ ...w });
     this.toastMessage.set({
       type: 'success',
-      text: `Attached Manual Email Evidence to ${sel.fieldPath}.`,
+      text: alreadyExists
+        ? `Evidence already attached to ${sel.fieldPath}.`
+        : `Attached Manual Email Evidence to ${sel.fieldPath}.`,
     });
   }
 
@@ -402,13 +453,19 @@ export class ReviewWorkspaceComponent implements OnInit {
     if (!field) return;
 
     field.origin = 'MANUAL';
-    field.evidence = [
-      ...(field.evidence ?? []),
-      {
-        blockId: sel.blockId,
-        quote: sel.quote,
-      },
-    ];
+    const existing = field.evidence ?? [];
+    const alreadyExists = existing.some(
+      (e) => (e.blockId ?? null) === sel.blockId && e.quote === sel.quote
+    );
+    if (!alreadyExists) {
+      field.evidence = [
+        ...existing,
+        {
+          blockId: sel.blockId,
+          quote: sel.quote,
+        },
+      ];
+    }
     if (!field.rawValue) {
       field.rawValue = sel.quote;
       field.status = 'PRESENT';
@@ -418,7 +475,9 @@ export class ReviewWorkspaceComponent implements OnInit {
     this.working.set({ ...w });
     this.toastMessage.set({
       type: 'success',
-      text: `Attached Block Evidence (${sel.blockId}) to ${sel.fieldPath}.`,
+      text: alreadyExists
+        ? `Block Evidence (${sel.blockId}) already attached to ${sel.fieldPath}.`
+        : `Attached Block Evidence (${sel.blockId}) to ${sel.fieldPath}.`,
     });
   }
 

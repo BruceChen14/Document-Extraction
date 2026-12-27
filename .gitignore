@@ -25,6 +25,12 @@ venv/
 # Local data & storage (Never commit raw files, SQLite databases, or runtime logs)
 data/
 /data/
+DG testing/
+training/outputs/
+training/reports/*.jsonl
+training/reports/splits_*/
+training/reports/*_tables.md
+training/reports/*_v2.json
 *.db
 *.db-shm
 *.db-wal

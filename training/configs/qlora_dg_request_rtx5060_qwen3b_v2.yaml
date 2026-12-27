@@ -1,0 +1,36 @@
+# Phase V2-6 Round 2 QLoRA Config: Qwen2.5-3B-Instruct (3B, Apache 2.0, Head-to-Head Comparison)
+# Tuned for Local RTX 5060 (8 GB VRAM) + 16 GB System RAM
+# Key Round 2 upgrades: Assistant-Only Completion Loss, r=16 all-linear, 10 epochs, zero truncation
+
+model_name_or_path: Qwen/Qwen2.5-3B-Instruct
+stage: sft
+do_train: true
+finetuning_type: lora
+
+quantization_bit: 4
+quantization_method: bitsandbytes
+lora_rank: 16
+lora_alpha: 32
+lora_dropout: 0.05
+lora_target: all
+
+train_file: training/reports/splits_dg_request_v1/train.jsonl
+val_file: training/reports/splits_dg_request_v1/val.jsonl
+completion_only_loss: true
+cutoff_len: 4096
+
+per_device_train_batch_size: 1
+gradient_accumulation_steps: 4
+gradient_checkpointing: true
+optim: paged_adamw_8bit
+learning_rate: 3.0e-4
+num_train_epochs: 10.0
+lr_scheduler_type: cosine
+warmup_steps: 4
+bf16: true
+eval_strategy: epoch
+save_strategy: epoch
+save_total_limit: 2
+load_best_model_at_end: true
+seed: 42
+output_dir: training/outputs/dg_request_qwen25_3b_v2

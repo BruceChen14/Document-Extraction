@@ -1,0 +1,52 @@
+{
+  "generated_at_utc": "2026-12-27T04:05:59.158117+00:00",
+  "profiles_evaluated": [
+    "dg-request-v1-lora-qwen3b",
+    "dg-request-v1-prompt-llama31"
+  ],
+  "total_benchmark_samples": 7,
+  "results": [
+    {
+      "target_schema": "DG_REQUEST_V1",
+      "profile_id": "dg-request-v1-lora-qwen3b",
+      "model_name": "dg-request-qwen25-3b:v1",
+      "inference_mode": "finetuned",
+      "samples": 7,
+      "doc_exact_match_count": 0,
+      "doc_exact_match_rate": 0.0,
+      "doc_exact_match_wilson95": [
+        0.0,
+        0.3543
+      ],
+      "field_exact_match_rate": 0.0,
+      "evidence_validity_rate": 0.0,
+      "auto_approved_count": 0,
+      "false_auto_approval_count": 0,
+      "false_auto_approval_rate": 0.0,
+      "avg_duration_ms": 7233.3,
+      "avg_prompt_tokens": null,
+      "avg_completion_tokens": null
+    },
+    {
+      "target_schema": "DG_REQUEST_V1",
+      "profile_id": "dg-request-v1-prompt-llama31",
+      "model_name": "llama3.1:latest",
+      "inference_mode": "prompt",
+      "samples": 7,
+      "doc_exact_match_count": 0,
+      "doc_exact_match_rate": 0.0,
+      "doc_exact_match_wilson95": [
+        0.0,
+        0.3543
+      ],
+      "field_exact_match_rate": 0.5714,
+      "evidence_validity_rate": 0.8921,
+      "auto_approved_count": 0,
+      "false_auto_approval_count": 0,
+      "false_auto_approval_rate": 0.0,
+      "avg_duration_ms": 139486.7,
+      "avg_prompt_tokens": 5903.4,
+      "avg_completion_tokens": 3226.4
+    }
+  ]
+}

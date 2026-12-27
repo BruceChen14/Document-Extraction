@@ -56,6 +56,12 @@ public sealed class DocumentSchemaSpec
     [JsonPropertyName("enabled")]
     public bool Enabled { get; set; } = true;
 
+    [JsonPropertyName("ingestEmailAttachments")]
+    public bool IngestEmailAttachments { get; set; } = true;
+
+    [JsonPropertyName("autoClassifyEligible")]
+    public bool AutoClassifyEligible { get; set; } = true;
+
     [JsonPropertyName("validatorVersion")]
     public string ValidatorVersion { get; set; } = "2.0";
 

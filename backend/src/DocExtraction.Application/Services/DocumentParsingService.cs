@@ -1,6 +1,7 @@
 using System.Text.Json;
 using DocExtraction.Application.DTOs;
 using DocExtraction.Application.Interfaces;
+using DocExtraction.Application.SchemaSpec;
 using DocExtraction.Domain.Enums;
 
 namespace DocExtraction.Application.Services;
@@ -11,17 +12,20 @@ public class DocumentParsingService
     private readonly IFileStorageService _fileStorageService;
     private readonly IDocumentParserClient _parserClient;
     private readonly DocumentIngestionService _ingestionService;
+    private readonly ISchemaRegistry? _schemaRegistry;
 
     public DocumentParsingService(
         IDocumentRepository documentRepository,
         IFileStorageService fileStorageService,
         IDocumentParserClient parserClient,
-        DocumentIngestionService ingestionService)
+        DocumentIngestionService ingestionService,
+        ISchemaRegistry? schemaRegistry = null)
     {
         _documentRepository = documentRepository;
         _fileStorageService = fileStorageService;
         _parserClient = parserClient;
         _ingestionService = ingestionService;
+        _schemaRegistry = schemaRegistry;
     }
 
     public async Task<ParseDocumentApiResponse> ParseDocumentAsync(string docId, CancellationToken cancellationToken = default)
@@ -111,27 +115,33 @@ public class DocumentParsingService
 
         doc.DocReprPath = reprRelativePath;
 
+        var schemaSpec = _schemaRegistry?.GetSpec(doc.TargetSchema, doc.SchemaVersion);
+        var shouldIngestAttachments = schemaSpec?.IngestEmailAttachments ?? true;
+
         var createdAttachmentDocIds = new List<string>();
-        foreach (var att in result.Attachments)
+        if (shouldIngestAttachments)
         {
-            if (!att.IsSupported || string.IsNullOrWhiteSpace(att.SavedPath) || !File.Exists(att.SavedPath))
+            foreach (var att in result.Attachments)
             {
-                continue;
+                if (!att.IsSupported || string.IsNullOrWhiteSpace(att.SavedPath) || !File.Exists(att.SavedPath))
+                {
+                    continue;
+                }
+
+                await using var attStream = File.OpenRead(att.SavedPath);
+                var childResp = await _ingestionService.IngestAsync(new UploadDocumentRequest
+                {
+                    FileStream = attStream,
+                    FileName = att.Filename,
+                    TargetSchema = doc.TargetSchema,
+                    SchemaVersion = doc.SchemaVersion,
+                    IdempotencyKey = att.SuggestedIdempotencyKey,
+                    ParentDocId = doc.DocId,
+                    SourceType = SourceType.EMAIL_ATTACHMENT
+                }, cancellationToken);
+
+                createdAttachmentDocIds.Add(childResp.DocId);
             }
-
-            await using var attStream = File.OpenRead(att.SavedPath);
-            var childResp = await _ingestionService.IngestAsync(new UploadDocumentRequest
-            {
-                FileStream = attStream,
-                FileName = att.Filename,
-                TargetSchema = doc.TargetSchema,
-                SchemaVersion = doc.SchemaVersion,
-                IdempotencyKey = att.SuggestedIdempotencyKey,
-                ParentDocId = doc.DocId,
-                SourceType = SourceType.EMAIL_ATTACHMENT
-            }, cancellationToken);
-
-            createdAttachmentDocIds.Add(childResp.DocId);
         }
 
         var successDetails = JsonSerializer.Serialize(new

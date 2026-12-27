@@ -46,6 +46,7 @@
           [email]="doc.representation?.email ?? null"
           [attachments]="doc.attachments"
           [highlightedBlockIds]="highlightedEmailBlockIds()"
+          [focusBlockRequest]="focusBlockRequest()"
           [manualSelectFieldPath]="manualSelectFieldPath()"
           (manualTextSelected)="onManualEmailTextSelected($event)"
         ></app-email-viewer>
@@ -70,24 +71,41 @@
       }
     </section>
 
-    <!-- RIGHT PANE: Dynamic Schema-Driven Review Form -->
+    <!-- RIGHT PANE: Collapsible Errors + Header Fields + Full-Width Tables + Docked Footer -->
     <section class="right-pane card">
-      <!-- Validation Summary Bar -->
+      <!-- Validation Summary Bar (Collapsible: shows first 3 when collapsed) -->
       <div class="validation-summary" [class.has-blocking]="blockingErrors().length > 0" [class.clean]="blockingErrors().length === 0">
         @if (blockingErrors().length > 0) {
-          <strong>⚠ {{ blockingErrors().length }} Blocking Error(s)</strong>
-          <span>Must be resolved before approval. Click an error to jump:</span>
-          <div class="error-jump-list">
-            @for (err of blockingErrors(); track err.fieldPath + err.errorCode + err.message) {
-              <button class="error-jump-chip" (click)="selectField(err.fieldPath)" [title]="err.message">
-                ⚠ {{ err.fieldPath }} ({{ err.errorCode }}): {{ err.message }}
+          <div class="validation-top-row">
+            <div class="validation-title-group">
+              <strong>⚠ {{ blockingErrors().length }} Blocking Error(s)</strong>
+              <span class="validation-hint">Click an error to jump</span>
+            </div>
+            @if (blockingErrors().length > 3) {
+              <button type="button" class="btn-error-toggle" (click)="toggleErrorsExpanded()">
+                @if (errorsExpanded()) {
+                  Collapse ▲
+                } @else {
+                  Show all {{ blockingErrors().length }} (+{{ blockingErrors().length - 3 }}) ▾
+                }
               </button>
             }
           </div>
+
+          <div class="error-jump-list" [class.expanded]="errorsExpanded()">
+            @for (err of visibleBlockingErrors(); track err.fieldPath + err.errorCode + err.message) {
+              <button class="error-jump-chip" (click)="jumpToErrorField(err.fieldPath)" [title]="err.message">
+                <span class="err-path mono">{{ err.fieldPath }}</span>
+                <span class="err-code">{{ err.errorCode }}</span>
+                <span class="err-msg">{{ err.message }}</span>
+              </button>
+            }
+          </div>
+
           @if (!isReadOnly() && availableSchemas().length > 0) {
-            <div style="margin-top: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <div class="reclassify-bar">
               <span>Reclassify as:</span>
-              <select [ngModel]="reclassifySchema()" (ngModelChange)="reclassifySchema.set($event)" style="padding: 4px 8px; border-radius: 5px;">
+              <select [ngModel]="reclassifySchema()" (ngModelChange)="reclassifySchema.set($event)">
                 @for (sch of availableSchemas(); track sch.targetSchema) {
                   <option [value]="sch.targetSchema">{{ sch.targetSchema }} ({{ sch.displayName }})</option>
                 }
@@ -98,8 +116,10 @@
             </div>
           }
         } @else {
-          <strong>✓ Zero Blocking Errors</strong>
-          <span>Ready to approve (backend will re-validate on submit).</span>
+          <div class="validation-top-row">
+            <strong>✓ Zero Blocking Errors</strong>
+            <span class="validation-hint">Ready to approve (backend will re-validate on submit).</span>
+          </div>
         }
       </div>
 
@@ -112,6 +132,7 @@
             @let fieldErrs = getFieldIssues(fieldSpec.key);
             <div
               class="field-card"
+              [attr.data-field-path]="fieldSpec.key"
               [class.active]="activeFieldPath() === fieldSpec.key"
               [class.has-error]="fieldErrs.length > 0"
               (click)="selectField(fieldSpec.key)"
@@ -156,9 +177,21 @@
               @if (field.evidence.length > 0) {
                 <div class="evidence-list">
                   @for (ev of field.evidence; track $index) {
-                    <div class="evidence-chip">
+                    <div
+                      class="evidence-chip clickable-ev"
+                      (click)="focusEvidence(fieldSpec.key, ev, $event)"
+                      title="Click to jump &amp; highlight in document"
+                    >
                       <span class="mono ev-id">{{ ev.blockId || ('Page ' + ev.page + ' Manual') }}</span>
-                      <span class="ev-quote">"{{ ev.quote }}"</span>
+                      <span class="ev-quote" [title]="ev.quote">"{{ ev.quote }}"</span>
+                      @if (!isReadOnly()) {
+                        <button
+                          type="button"
+                          class="ev-remove-btn"
+                          (click)="removeEvidence(field, $index); $event.stopPropagation()"
+                          title="Remove this evidence"
+                        >×</button>
+                      }
                     </div>
                   }
                 </div>
@@ -172,11 +205,11 @@
             </div>
           }
 
-          <!-- Dynamic Repeating Child Groups (0, 1, or N tables driven by spec.json) -->
+          <!-- Dynamic Repeating Child Groups: Full-Width Clean Tables inside Right Pane -->
           @for (groupSpec of childGroups(); track groupSpec.key) {
             @let groupItems = getChildGroupItems(form, groupSpec.key);
             <div class="containers-header">
-              <h3 class="section-heading">
+              <h3 class="section-heading" style="margin: 0;">
                 {{ groupSpec.label }} ({{ groupItems.length }})
                 @if (groupSpec.required) { <span class="req-star">*</span> }
               </h3>
@@ -189,7 +222,7 @@
 
             @for (item of groupItems; track $index) {
               @let rowIdx = $index;
-              <div class="container-card">
+              <div class="child-table-card">
                 <div class="container-card-header">
                   <strong>{{ groupSpec.label }} #{{ rowIdx + 1 }}</strong>
                   @if (!isReadOnly()) {
@@ -197,49 +230,79 @@
                   }
                 </div>
 
-                <div class="container-grid">
-                  @for (subSpec of groupSpec.fields; track subSpec.key) {
-                    @let subPath = groupSpec.key + '.items[' + rowIdx + '].' + subSpec.key;
-                    @let subField = getChildField(item, subSpec.key);
-                    @let subErrs = getFieldIssues(subPath);
-                    <div
-                      class="sub-field"
-                      [class.active]="activeFieldPath() === subPath"
-                      [class.has-error]="subErrs.length > 0"
-                      (click)="selectField(subPath)"
-                    >
-                      <div class="sub-field-top">
-                        <label>
-                          {{ subSpec.label }}
-                          @if (subSpec.required) { <span class="req-star">*</span> }
-                        </label>
+                <table class="child-fields-table">
+                  <tbody>
+                    @for (subSpec of groupSpec.fields; track subSpec.key) {
+                      @let subPath = groupSpec.key + '.items[' + rowIdx + '].' + subSpec.key;
+                      @let subField = getChildField(item, subSpec.key);
+                      @let subErrs = getFieldIssues(subPath);
+                      <tr
+                        class="child-field-row"
+                        [attr.data-field-path]="subPath"
+                        [class.active]="activeFieldPath() === subPath"
+                        [class.has-error]="subErrs.length > 0"
+                        [class.is-empty]="subField.status === 'NOT_FOUND'"
+                        (click)="selectField(subPath)"
+                      >
+                        <td class="col-field-label">
+                          <div class="tbl-label-text">
+                            {{ subSpec.label }}
+                            @if (subSpec.required) { <span class="req-star">*</span> }
+                          </div>
+                        </td>
+                        <td class="col-field-value">
+                          <input
+                            type="text"
+                            class="field-input"
+                            [ngModel]="subField.rawValue ?? ''"
+                            (ngModelChange)="onFieldValueChanged(subField, $event)"
+                            [disabled]="isReadOnly()"
+                            [placeholder]="subSpec.allowedValues?.length ? subSpec.allowedValues!.join(' / ') : '(NOT_FOUND)'"
+                          />
+                          @if (getNormalizedChildValue(groupSpec.key, rowIdx, subSpec); as normChildVal) {
+                            <div class="normalized-hint"><strong>{{ normChildVal }}</strong></div>
+                          }
+                          @if (subField.evidence.length > 0) {
+                            <div class="evidence-list">
+                              @for (ev of subField.evidence; track $index) {
+                                <div
+                                  class="evidence-chip clickable-ev"
+                                  (click)="focusEvidence(subPath, ev, $event)"
+                                  title="Click to jump &amp; highlight in document"
+                                >
+                                  <span class="mono ev-id">{{ ev.blockId || ('Page ' + ev.page + ' Manual') }}</span>
+                                  <span class="ev-quote" [title]="ev.quote">"{{ ev.quote }}"</span>
+                                  @if (!isReadOnly()) {
+                                    <button
+                                      type="button"
+                                      class="ev-remove-btn"
+                                      (click)="removeEvidence(subField, $index); $event.stopPropagation()"
+                                      title="Remove this evidence"
+                                    >×</button>
+                                  }
+                                </div>
+                              }
+                            </div>
+                          }
+                          @for (err of subErrs; track err.errorCode + err.message) {
+                            <div class="inline-error">⚠ {{ err.errorCode }}: {{ err.message }}</div>
+                          }
+                        </td>
                         @if (!isReadOnly()) {
-                          <button
-                            type="button"
-                            class="btn btn-sm"
-                            [class.btn-primary]="manualSelectFieldPath() === subPath"
-                            (click)="toggleManualEvidence(subPath); $event.stopPropagation()"
-                            title="Capture Manual Evidence"
-                          >✋</button>
+                          <td class="col-field-action">
+                            <button
+                              type="button"
+                              class="btn btn-sm"
+                              [class.btn-primary]="manualSelectFieldPath() === subPath"
+                              (click)="toggleManualEvidence(subPath); $event.stopPropagation()"
+                              title="Capture Manual Evidence"
+                            >{{ manualSelectFieldPath() === subPath ? '✕' : '✋' }}</button>
+                          </td>
                         }
-                      </div>
-                      <input
-                        type="text"
-                        class="field-input"
-                        [ngModel]="subField.rawValue ?? ''"
-                        (ngModelChange)="onFieldValueChanged(subField, $event)"
-                        [disabled]="isReadOnly()"
-                        [placeholder]="subSpec.allowedValues?.length ? subSpec.allowedValues!.join(' / ') : ''"
-                      />
-                      @if (getNormalizedChildValue(groupSpec.key, rowIdx, subSpec); as normChildVal) {
-                        <div class="normalized-hint"><strong>{{ normChildVal }}</strong></div>
-                      }
-                      @for (err of subErrs; track err.errorCode + err.message) {
-                        <div class="inline-error">⚠ {{ err.errorCode }}: {{ err.message }}</div>
-                      }
-                    </div>
-                  }
-                </div>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
               </div>
             }
           }
@@ -262,7 +325,7 @@
           }
         </div>
 
-        <!-- Sticky Action Footer -->
+        <!-- Sticky Action Footer docked at bottom of Right Pane -->
         @if (!isReadOnly()) {
           <div class="workspace-footer">
             <input

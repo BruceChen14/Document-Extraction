@@ -95,7 +95,10 @@ public sealed class ShippingDocumentClassifyTaskHandler : IDomainTaskHandler
             ?? throw new InvalidDataException($"Failed to deserialize DocumentRepresentation for '{doc.DocId}'.");
 
         var derived = _derivedTextBuilder.Build(representation, blockNamespace: "TARGET", includeQuotedHistory: false);
-        var enabledSchemas = _schemaRegistry.ListSchemas(includeDisabled: false);
+        var enabledSchemas = _schemaRegistry
+            .ListSchemas(includeDisabled: false)
+            .Where(s => s.AutoClassifyEligible)
+            .ToList();
 
         var skipLlmFallback = ReadBoolParameter(context.Parameters, "disableLlmFallback") ?? false;
         string? resolvedModelName = null;

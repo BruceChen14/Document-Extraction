@@ -94,6 +94,121 @@
       "notes": "Isolated prompt-driven profile for DG_BOOKING_V1"
     },
     {
+      "profileId": "dg-request-v1-prompt-llama31",
+      "provider": "Ollama",
+      "modelName": "llama3.1:latest",
+      "modelVersion": "base-8b-q4km",
+      "inferenceMode": "prompt",
+      "promptMode": "full",
+      "promptVersion": "DG_REQUEST_V1_PROMPT_2",
+      "useFewShot": true,
+      "canonicalSampleLimit": 1,
+      "useJsonSchemaFormat": true,
+      "temperature": 0.0,
+      "contextWindow": 10240,
+      "maxOutputTokens": 6144,
+      "applicableTasks": [
+        "shipping.document.extract"
+      ],
+      "applicableSchemas": [
+        "DG_REQUEST_V1"
+      ],
+      "status": "ACTIVE",
+      "notes": "Isolated 1-shot prompt baseline for official DG_REQUEST_V1 (email body only)"
+    },
+    {
+      "profileId": "dg-request-v1-prompt-qwen25coder",
+      "provider": "Ollama",
+      "modelName": "qwen2.5-coder:7b",
+      "modelVersion": "base-7b-q4km",
+      "inferenceMode": "prompt",
+      "promptMode": "full",
+      "promptVersion": "DG_REQUEST_V1_PROMPT_2",
+      "useFewShot": true,
+      "canonicalSampleLimit": 1,
+      "useJsonSchemaFormat": true,
+      "temperature": 0.0,
+      "contextWindow": 12288,
+      "maxOutputTokens": 6144,
+      "applicableTasks": [
+        "shipping.document.extract"
+      ],
+      "applicableSchemas": [
+        "DG_REQUEST_V1"
+      ],
+      "status": "ACTIVE",
+      "notes": "1-shot qwen2.5-coder:7b baseline for DG_REQUEST_V1 (fits 100% GPU on 8GB VRAM)"
+    },
+    {
+      "profileId": "dg-request-v1-lora-qwen3b",
+      "provider": "Ollama",
+      "modelName": "dg-request-qwen25-3b:v1",
+      "modelVersion": "qlora-qwen25-3b-rtx5060-v1",
+      "inferenceMode": "finetuned",
+      "promptMode": "minimal",
+      "promptVersion": "MINIMAL_TASK_HEADER_V1",
+      "useFewShot": false,
+      "canonicalSampleLimit": 0,
+      "useJsonSchemaFormat": true,
+      "temperature": 0.0,
+      "contextWindow": 6144,
+      "maxOutputTokens": 4096,
+      "applicableTasks": [
+        "shipping.document.extract"
+      ],
+      "applicableSchemas": [
+        "DG_REQUEST_V1"
+      ],
+      "status": "CANDIDATE",
+      "notes": "RTX 5060 8GB QLoRA specialized model candidate for DG_REQUEST_V1 (minimal header, zero-shot)"
+    },
+    {
+      "profileId": "dg-request-v1-lora-phi4mini-v2",
+      "provider": "Ollama",
+      "modelName": "dg-request-phi4-mini:v2",
+      "modelVersion": "qlora-phi4-mini-3.8b-rtx5060-v2",
+      "inferenceMode": "finetuned",
+      "promptMode": "minimal",
+      "promptVersion": "MINIMAL_TASK_HEADER_V1",
+      "useFewShot": false,
+      "canonicalSampleLimit": 0,
+      "useJsonSchemaFormat": false,
+      "temperature": 0.0,
+      "contextWindow": 6144,
+      "maxOutputTokens": 4096,
+      "applicableTasks": [
+        "shipping.document.extract"
+      ],
+      "applicableSchemas": [
+        "DG_REQUEST_V1"
+      ],
+      "status": "CANDIDATE",
+      "notes": "Round 2 non-China QLoRA candidate: Microsoft Phi-4-mini-instruct 3.8B (assistant-only loss, r=16 all-linear, format=json)"
+    },
+    {
+      "profileId": "dg-request-v1-lora-qwen3b-v2",
+      "provider": "Ollama",
+      "modelName": "dg-request-qwen25-3b:v2",
+      "modelVersion": "qlora-qwen25-3b-rtx5060-v2",
+      "inferenceMode": "finetuned",
+      "promptMode": "minimal",
+      "promptVersion": "MINIMAL_TASK_HEADER_V1",
+      "useFewShot": false,
+      "canonicalSampleLimit": 0,
+      "useJsonSchemaFormat": false,
+      "temperature": 0.0,
+      "contextWindow": 6144,
+      "maxOutputTokens": 4096,
+      "applicableTasks": [
+        "shipping.document.extract"
+      ],
+      "applicableSchemas": [
+        "DG_REQUEST_V1"
+      ],
+      "status": "CANDIDATE",
+      "notes": "Round 2 QLoRA candidate: Qwen2.5-3B-Instruct (assistant-only loss, r=16 all-linear, format=json)"
+    },
+    {
       "profileId": "si-v1-prompt-qwen25coder",
       "provider": "Ollama",
       "modelName": "qwen2.5-coder:7b",
