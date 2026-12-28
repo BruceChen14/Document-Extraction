@@ -95,6 +95,12 @@ public sealed class ModelProfile
     [JsonPropertyName("baseUrl")]
     public string? BaseUrl { get; set; }
 
+    /// <summary>
+    /// "full" (default) or "sparse" (finetuned model emits only PRESENT fields; backend hydrates missing fields to NOT_FOUND).
+    /// </summary>
+    [JsonPropertyName("outputFormat")]
+    public string? OutputFormat { get; set; }
+
     [JsonPropertyName("temperature")]
     public double Temperature { get; set; } = 0.0;
 

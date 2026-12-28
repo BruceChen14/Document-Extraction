@@ -71,6 +71,13 @@ def _strip_ui_keys(obj: Any) -> Any:
     return obj
 
 
+def _compact_present_field(field: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {"rawValue": field.get("rawValue")}
+    if field.get("evidence"):
+        out["evidence"] = field["evidence"]
+    return out
+
+
 def _to_sparse_extraction(obj: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for k, v in obj.items():
@@ -85,19 +92,19 @@ def _to_sparse_extraction(obj: dict[str, Any]) -> dict[str, Any]:
                 if not isinstance(row, dict):
                     continue
                 sparse_row = {
-                    sk: sv
+                    sk: _compact_present_field(sv)
                     for sk, sv in row.items()
                     if isinstance(sv, dict) and str(sv.get("status") or "").upper() == "PRESENT"
                 }
                 if sparse_row:
                     sparse_rows.append(sparse_row)
             if sparse_rows:
-                group_out: dict[str, Any] = {"status": "PRESENT", "items": sparse_rows}
+                group_out: dict[str, Any] = {"items": sparse_rows}
                 if v.get("evidence"):
                     group_out["evidence"] = v["evidence"]
                 out[k] = group_out
         elif str(v.get("status") or "").upper() == "PRESENT":
-            out[k] = v
+            out[k] = _compact_present_field(v)
     return out
 
 
@@ -108,7 +115,8 @@ def sanitize_extraction_json(
 ) -> str:
     """
     Cleans UI-only metadata keys (e.g. 'origin':'MANUAL') recursively and optionally
-    converts canonical extraction JSON to Sparse JSON (PRESENT fields only).
+    converts canonical extraction JSON to compact Sparse JSON (PRESENT fields only,
+    omitting redundant 'status':'PRESENT' and whitespace).
     """
     text = (raw_json or "").strip()
     if not text:
@@ -120,8 +128,10 @@ def sanitize_extraction_json(
     if not isinstance(parsed, dict):
         return text
     cleaned = _strip_ui_keys(parsed) if strip_ui_metadata else parsed
-    if str(output_format or "").strip().lower() == "sparse":
+    is_sparse = str(output_format or "").strip().lower() == "sparse"
+    if is_sparse:
         cleaned = _to_sparse_extraction(cleaned)
+        return json.dumps(cleaned, ensure_ascii=False, separators=(",", ":"))
     return json.dumps(cleaned, ensure_ascii=False)
 
 
@@ -143,11 +153,13 @@ def extract_case_dedup_key(record: dict[str, Any]) -> str:
     if isinstance(obj, dict):
         for cand_key in ("bookingRef", "bookingNo", "reqNo"):
             field = obj.get(cand_key)
-            if isinstance(field, dict) and str(field.get("status") or "").upper() == "PRESENT":
-                rv = str(field.get("rawValue") or "").strip().upper()
-                rv_norm = "".join(ch for ch in rv if ch.isalnum())
-                if rv_norm:
-                    return f"{schema}:{cand_key}:{rv_norm}"
+            if isinstance(field, dict):
+                st = str(field.get("status") or "").upper()
+                if st == "PRESENT" or (not st and field.get("rawValue")):
+                    rv = str(field.get("rawValue") or "").strip().upper()
+                    rv_norm = "".join(ch for ch in rv if ch.isalnum())
+                    if rv_norm:
+                        return f"{schema}:{cand_key}:{rv_norm}"
     return f"{schema}:DOC:{record.get('sample_id', '')}"
 
 

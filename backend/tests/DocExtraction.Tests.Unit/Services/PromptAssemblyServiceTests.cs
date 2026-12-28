@@ -1,4 +1,6 @@
+using System.Text.Json;
 using DocExtraction.Application.Interfaces;
+using DocExtraction.Application.SchemaSpec;
 using DocExtraction.Application.Services;
 using DocExtraction.Domain.Entities;
 using Xunit;
@@ -136,5 +138,89 @@ public class PromptAssemblyServiceTests
         Assert.Equal(PromptAssemblyService.PromptModeZeroShot, assembled.PromptMode);
         Assert.Empty(assembled.FewShotTurns);
         Assert.Equal(0, assembled.CanonicalSampleCount);
+    }
+
+    [Fact]
+    public void BuildMinimalSystemHeader_SparseFormat_ShouldEmitSparseMode()
+    {
+        var header = PromptAssemblyService.BuildMinimalSystemHeader("shipping.document.extract", "DG_REQUEST_V1", "1.0", "sparse");
+        Assert.Equal("TASK=EXTRACT SCHEMA=DG_REQUEST_V1 VERSION=1.0 MODE=EVIDENCE_STRICT_SPARSE", header);
+    }
+
+    [Fact]
+    public void SparseExtractionHydrator_ShouldFillMissingFieldsAndPreserveUnknownKeys()
+    {
+        var spec = new DocumentSchemaSpec
+        {
+            TargetSchema = "DG_REQUEST_V1",
+            SchemaVersion = "1.0",
+            Header = new HeaderSpec
+            {
+                Fields = new List<FieldSpec>
+                {
+                    new() { Key = "operator", Label = "Operator" },
+                    new() { Key = "bookingRef", Label = "Booking Ref", Required = true }
+                }
+            },
+            ChildGroups = new List<ChildGroupSpec>
+            {
+                new()
+                {
+                    Key = "goods",
+                    Label = "Goods",
+                    Fields = new List<FieldSpec>
+                    {
+                        new() { Key = "unNo", Label = "UN No" },
+                        new() { Key = "flashPoint", Label = "Flash Point" }
+                    }
+                },
+                new()
+                {
+                    Key = "segGroups",
+                    Label = "Seg Groups",
+                    Fields = new List<FieldSpec>
+                    {
+                        new() { Key = "segGroupCode", Label = "Seg Group" }
+                    }
+                }
+            }
+        };
+
+        var sparseJson = """
+        {
+          "schema": "DG_REQUEST_V1",
+          "schemaVersion": "1.0",
+          "bookingRef": { "rawValue": "BK123", "evidence": [{"blockId": "E_BODY_B001", "quote": "BK123"}] },
+          "goods": {
+            "items": [
+              {
+                "unNo": { "rawValue": "1247" },
+                "hallucinatedSubKey": { "rawValue": "BAD", "status": "PRESENT", "evidence": [] }
+              }
+            ]
+          },
+          "hallucinatedRootKey": { "rawValue": "BAD", "status": "PRESENT", "evidence": [] }
+        }
+        """;
+
+        var hydrated = SparseExtractionHydrator.HydrateToFullSchema(sparseJson, spec, "DG_REQUEST_V1", "1.0");
+        using var doc = JsonDocument.Parse(hydrated);
+        var root = doc.RootElement;
+
+        Assert.Equal("NOT_FOUND", root.GetProperty("operator").GetProperty("status").GetString());
+        Assert.Equal("BK123", root.GetProperty("bookingRef").GetProperty("rawValue").GetString());
+        Assert.Equal("PRESENT", root.GetProperty("bookingRef").GetProperty("status").GetString());
+        Assert.Equal("PRESENT", root.GetProperty("goods").GetProperty("status").GetString());
+        Assert.Equal("NOT_FOUND", root.GetProperty("segGroups").GetProperty("status").GetString());
+        Assert.Equal(0, root.GetProperty("segGroups").GetProperty("items").GetArrayLength());
+
+        var g0 = root.GetProperty("goods").GetProperty("items")[0];
+        Assert.Equal("1247", g0.GetProperty("unNo").GetProperty("rawValue").GetString());
+        Assert.Equal("PRESENT", g0.GetProperty("unNo").GetProperty("status").GetString());
+        Assert.Equal("NOT_FOUND", g0.GetProperty("flashPoint").GetProperty("status").GetString());
+
+        // Must preserve unknown keys so DeterministicValidator still flags them
+        Assert.True(g0.TryGetProperty("hallucinatedSubKey", out _));
+        Assert.True(root.TryGetProperty("hallucinatedRootKey", out _));
     }
 }

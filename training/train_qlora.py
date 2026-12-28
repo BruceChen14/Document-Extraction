@@ -65,12 +65,14 @@ def build_tokenized_dataset(
     cutoff_len: int,
     completion_only_loss: bool,
     split_name: str,
+    skip_truncated: bool = False,
 ) -> list[dict[str, list[int]]]:
     items: list[dict[str, list[int]]] = []
     prompt_lens: list[int] = []
     comp_lens: list[int] = []
     total_lens: list[int] = []
     truncated = 0
+    skipped = 0
 
     for rec in records:
         msgs = rec["messages"]
@@ -90,6 +92,9 @@ def build_tokenized_dataset(
 
         raw_total = len(prompt_ids) + len(comp_ids)
         if raw_total > cutoff_len:
+            if skip_truncated:
+                skipped += 1
+                continue
             truncated += 1
 
         input_ids = (prompt_ids + comp_ids)[:cutoff_len]
@@ -119,7 +124,7 @@ def build_tokenized_dataset(
 
     if items:
         print(
-            f"[{split_name}] N={len(items)} | completion_only={completion_only_loss} | "
+            f"[{split_name}] N={len(items)} (skipped_over_cutoff={skipped}) | completion_only={completion_only_loss} | "
             f"prompt={min(prompt_lens)}..{max(prompt_lens)} | "
             f"active_loss_toks={min(comp_lens)}..{max(comp_lens)} | "
             f"total={min(total_lens)}..{max(total_lens)} | truncated={truncated}"
@@ -215,8 +220,9 @@ def train_from_config(
         tokenizer.pad_token = tokenizer.eos_token
     tokenizer.padding_side = "right"
 
-    train_items = build_tokenized_dataset(train_records, tokenizer, cutoff_len, completion_only_loss, "train")
-    val_items = build_tokenized_dataset(val_records, tokenizer, cutoff_len, completion_only_loss, "val") if val_records else []
+    skip_truncated = bool(cfg.get("skip_truncated", False))
+    train_items = build_tokenized_dataset(train_records, tokenizer, cutoff_len, completion_only_loss, "train", skip_truncated=skip_truncated)
+    val_items = build_tokenized_dataset(val_records, tokenizer, cutoff_len, completion_only_loss, "val", skip_truncated=skip_truncated) if val_records else []
 
     train_ds = Dataset.from_list(train_items)
     val_ds = Dataset.from_list(val_items) if val_items else None

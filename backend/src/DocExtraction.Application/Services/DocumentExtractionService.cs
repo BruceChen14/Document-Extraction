@@ -2,6 +2,7 @@ using System.Text.Json;
 using DocExtraction.Application.DomainCore;
 using DocExtraction.Application.DTOs;
 using DocExtraction.Application.Interfaces;
+using DocExtraction.Application.SchemaSpec;
 using DocExtraction.Domain.Entities;
 using DocExtraction.Domain.Enums;
 
@@ -38,6 +39,7 @@ public class DocumentExtractionService
     private readonly IDerivedTextBuilder _derivedTextBuilder;
     private readonly PromptAssemblyService _promptAssemblyService;
     private readonly IExtractionProvider _extractionProvider;
+    private readonly ISchemaRegistry? _schemaRegistry;
     private readonly string _promptVersion;
     private readonly int _canonicalSampleLimit;
     private readonly int _maxInputTokens;
@@ -49,7 +51,8 @@ public class DocumentExtractionService
         IDerivedTextBuilder derivedTextBuilder,
         PromptAssemblyService promptAssemblyService,
         IExtractionProvider extractionProvider,
-        ExtractionOptions? options = null)
+        ExtractionOptions? options = null,
+        ISchemaRegistry? schemaRegistry = null)
     {
         _documentRepository = documentRepository;
         _canonicalSampleRepository = canonicalSampleRepository;
@@ -57,6 +60,7 @@ public class DocumentExtractionService
         _derivedTextBuilder = derivedTextBuilder;
         _promptAssemblyService = promptAssemblyService;
         _extractionProvider = extractionProvider;
+        _schemaRegistry = schemaRegistry;
 
         var opt = options ?? new ExtractionOptions();
         _promptVersion = string.IsNullOrWhiteSpace(opt.PromptVersion) ? "SI_V1_PROMPT_1" : opt.PromptVersion;
@@ -145,7 +149,8 @@ public class DocumentExtractionService
             derivedResult.DerivedText,
             samples,
             settings.PromptMode,
-            taskId);
+            taskId,
+            settings.OutputFormat);
 
         if (assembled.EstimatedTotalTokens > _maxInputTokens)
         {
@@ -255,7 +260,8 @@ public class DocumentExtractionService
             };
         }
 
-        doc.DraftJson = providerResult.NormalizedJson ?? providerResult.RawResponseContent;
+        var rawDraft = providerResult.NormalizedJson ?? providerResult.RawResponseContent;
+        doc.DraftJson = MaybeHydrateSparseJson(rawDraft, doc.TargetSchema, doc.SchemaVersion, settings.OutputFormat);
 
         var okEvent = doc.TransitionTo(
             DocumentStatus.EXTRACTED,
@@ -350,7 +356,8 @@ public class DocumentExtractionService
             derivedResult.DerivedText,
             samples,
             settings.PromptMode,
-            taskId);
+            taskId,
+            settings.OutputFormat);
 
         if (assembled.EstimatedTotalTokens > _maxInputTokens)
         {
@@ -395,7 +402,9 @@ public class DocumentExtractionService
             CompletionTokens = providerResult.CompletionTokens,
             CanonicalSampleCount = assembled.CanonicalSampleCount,
             DurationMs = providerResult.DurationMs,
-            DraftJson = providerResult.Success ? (providerResult.NormalizedJson ?? providerResult.RawResponseContent) : null,
+            DraftJson = providerResult.Success
+                ? MaybeHydrateSparseJson(providerResult.NormalizedJson ?? providerResult.RawResponseContent, targetSchema, schemaVersion, settings.OutputFormat)
+                : null,
             ErrorCode = providerResult.ErrorCode,
             ErrorMessage = providerResult.ErrorMessage,
             Representation = representation
@@ -494,8 +503,27 @@ public class DocumentExtractionService
             MaxOutputTokensOverride = profile is { MaxOutputTokens: > 0 } ? profile.MaxOutputTokens : null,
             UseJsonSchemaFormatOverride = profile?.UseJsonSchemaFormat,
             UseJsonFormatOverride = profile?.UseJsonFormat,
-            BaseUrlOverride = string.IsNullOrWhiteSpace(profile?.BaseUrl) ? null : profile.BaseUrl.Trim()
+            BaseUrlOverride = string.IsNullOrWhiteSpace(profile?.BaseUrl) ? null : profile.BaseUrl.Trim(),
+            OutputFormat = string.IsNullOrWhiteSpace(profile?.OutputFormat) ? "full" : profile.OutputFormat.Trim().ToLowerInvariant()
         };
+    }
+
+    private string? MaybeHydrateSparseJson(string? json, string targetSchema, string schemaVersion, string outputFormat)
+    {
+        if (string.IsNullOrWhiteSpace(json) ||
+            !string.Equals(outputFormat, "sparse", StringComparison.OrdinalIgnoreCase) ||
+            _schemaRegistry == null)
+        {
+            return json;
+        }
+
+        var spec = _schemaRegistry.GetSpec(targetSchema, schemaVersion);
+        if (spec == null)
+        {
+            return json;
+        }
+
+        return SparseExtractionHydrator.HydrateToFullSchema(json, spec, targetSchema, schemaVersion);
     }
 
     private sealed class EffectiveExtractionSettings
@@ -517,5 +545,6 @@ public class DocumentExtractionService
         public bool? UseJsonSchemaFormatOverride { get; init; }
         public bool? UseJsonFormatOverride { get; init; }
         public string? BaseUrlOverride { get; init; }
+        public string OutputFormat { get; init; } = "full";
     }
 }

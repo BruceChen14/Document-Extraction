@@ -212,6 +212,57 @@
       "notes": "Round 2 QLoRA candidate: Qwen2.5-3B-Instruct via Ollama (format=null fast decoding)"
     },
     {
+      "profileId": "dg-request-v1-lora-qwen3b-v3",
+      "provider": "Ollama",
+      "modelName": "dg-request-qwen25-3b:v3",
+      "modelVersion": "qlora-qwen25-3b-rtx5060-v3-sparse",
+      "inferenceMode": "finetuned",
+      "promptMode": "minimal",
+      "promptVersion": "MINIMAL_TASK_HEADER_V1",
+      "outputFormat": "sparse",
+      "useFewShot": false,
+      "canonicalSampleLimit": 0,
+      "useJsonSchemaFormat": false,
+      "useJsonFormat": false,
+      "temperature": 0.0,
+      "contextWindow": 6144,
+      "maxOutputTokens": 4096,
+      "applicableTasks": [
+        "shipping.document.extract"
+      ],
+      "applicableSchemas": [
+        "DG_REQUEST_V1"
+      ],
+      "status": "CANDIDATE",
+      "notes": "Round 3 QLoRA candidate: Qwen2.5-3B-Instruct (3 templates, 72 deduplicated golden cases, Sparse JSON, format=null)"
+    },
+    {
+      "profileId": "dg-request-v1-lora-phi4mini-v3",
+      "provider": "Ollama",
+      "baseUrl": "http://127.0.0.1:11435",
+      "modelName": "dg-request-phi4-mini:v3",
+      "modelVersion": "qlora-phi4-mini-3.8b-rtx5060-v3-sparse",
+      "inferenceMode": "finetuned",
+      "promptMode": "minimal",
+      "promptVersion": "MINIMAL_TASK_HEADER_V1",
+      "outputFormat": "sparse",
+      "useFewShot": false,
+      "canonicalSampleLimit": 0,
+      "useJsonSchemaFormat": false,
+      "useJsonFormat": false,
+      "temperature": 0.0,
+      "contextWindow": 6144,
+      "maxOutputTokens": 4096,
+      "applicableTasks": [
+        "shipping.document.extract"
+      ],
+      "applicableSchemas": [
+        "DG_REQUEST_V1"
+      ],
+      "status": "CANDIDATE",
+      "notes": "Round 3 non-China MIT QLoRA candidate: Microsoft Phi-4-mini-instruct 3.8B via local PyTorch HF server (:11435, Sparse JSON)"
+    },
+    {
       "profileId": "si-v1-prompt-qwen25coder",
       "provider": "Ollama",
       "modelName": "qwen2.5-coder:7b",

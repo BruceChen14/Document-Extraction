@@ -46,14 +46,21 @@ public class PromptAssemblyService
     /// <summary>
     /// Single canonical minimal system header generator shared by inference (promptMode="minimal")
     /// and training dataset export to eliminate Train-Serve Skew.
-    /// Format: TASK=&lt;ACTION&gt; SCHEMA=&lt;TARGET_SCHEMA&gt; VERSION=&lt;SCHEMA_VERSION&gt; MODE=EVIDENCE_STRICT
+    /// Format: TASK=&lt;ACTION&gt; SCHEMA=&lt;TARGET_SCHEMA&gt; VERSION=&lt;SCHEMA_VERSION&gt; MODE=EVIDENCE_STRICT[_SPARSE]
     /// </summary>
-    public static string BuildMinimalSystemHeader(string taskId, string targetSchema, string schemaVersion)
+    public static string BuildMinimalSystemHeader(
+        string taskId,
+        string targetSchema,
+        string schemaVersion,
+        string? outputFormat = null)
     {
         var taskAction = ResolveTaskAction(taskId);
         var normalizedSchema = (targetSchema ?? string.Empty).Trim().ToUpperInvariant();
         var normalizedVersion = (schemaVersion ?? string.Empty).Trim();
-        return $"TASK={taskAction} SCHEMA={normalizedSchema} VERSION={normalizedVersion} MODE=EVIDENCE_STRICT";
+        var mode = string.Equals(outputFormat?.Trim(), "sparse", StringComparison.OrdinalIgnoreCase)
+            ? "EVIDENCE_STRICT_SPARSE"
+            : "EVIDENCE_STRICT";
+        return $"TASK={taskAction} SCHEMA={normalizedSchema} VERSION={normalizedVersion} MODE={mode}";
     }
 
     public AssembledPrompt Assemble(
@@ -81,14 +88,15 @@ public class PromptAssemblyService
         string targetDerivedText,
         IReadOnlyList<CanonicalSample> canonicalSamples,
         string? promptMode,
-        string taskId = "shipping.document.extract")
+        string taskId = "shipping.document.extract",
+        string? outputFormat = null)
     {
         var normalizedMode = NormalizePromptMode(promptMode);
         var schemaJson = _configProvider.LoadSchemaJson(targetSchema, schemaVersion);
 
         if (normalizedMode == PromptModeMinimal)
         {
-            var minimalSystemPrompt = BuildMinimalSystemHeader(taskId, targetSchema, schemaVersion);
+            var minimalSystemPrompt = BuildMinimalSystemHeader(taskId, targetSchema, schemaVersion, outputFormat);
             var minimalUserPrompt =
                 "<TARGET_DOCUMENT>\n" +
                 $"{targetDerivedText.Trim()}\n" +

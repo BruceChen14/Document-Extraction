@@ -114,12 +114,12 @@
 
 ## Stage 3：導入 Sparse JSON 輸出協議（精簡輸出、防超長截斷）
 
-- [ ] **解決痛點**：`goods` 單列 28 欄中有大量空值，輸出完整 `NOT_FOUND` 物件會浪費 >50% output tokens、拖慢推論且提高 3B 模型漏括號機率。
-- [ ] **實作方式（零破壞性、新舊模型隔離）**：
+- [x] **解決痛點**：`goods` 單列 28 欄中有大量空值，輸出完整 `NOT_FOUND` 物件會浪費 >50% output tokens、拖慢推論且提高 3B 模型漏括號機率。
+- [x] **實作方式（零破壞性、新舊模型隔離）**：
   1. 在 `ModelProfile` 新增 `outputFormat: "full" | "sparse"`（既有模型維持 `"full"`，Round 3 微調模型設為 `"sparse"`）。
   2. `PromptAssemblyService.BuildMinimalSystemHeader(...)` 與 `export_dataset.py` 在 Sparse 模式下使用獨立標頭 `MODE=EVIDENCE_STRICT_SPARSE`，徹底防止新舊模型 Train-Serve Skew。
   3. 訓練資料匯出時省略所有 `NOT_FOUND` 空欄位（只保留 `PRESENT` 欄位與有資料的子表列）；C# 後端收到 Sparse JSON 後自動依 `spec.json` 補回完整 `NOT_FOUND` 結構，下游驗證器、Review UI、Outbox 寫表完全不需改動。
-- [ ] **Stage 3 完成報告**：撰寫 Sparse JSON 前後 token 長度對比與單元測試驗證報告，並 `git push` 至 GitHub 待檢閱。
+- [x] **Stage 3 完成報告**：撰寫 Sparse JSON 前後 token 長度對比與單元測試驗證報告（[`stage_3_sparse_json.md`](../reports/dg_request_v1/round3/stage_3_sparse_json.md)），並 `git push` 至 GitHub 待檢閱。
 
 ---
 
