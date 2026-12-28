@@ -23,8 +23,16 @@
 - **訓練每 30 分鐘自動存檔（Checkpoint 保護＋斷點續訓）**：
   - 在 `training/train_qlora.py` 新增計時存檔 Callback（`save_every_minutes: 30`），無論訓練跑到哪個 Epoch，只要距離上次存檔超過 **30 分鐘**即在該 step 結束時自動儲存 LoRA Adapter + Optimizer / Scheduler / Trainer 狀態，並支援 `--resume-from-checkpoint` 斷點續訓，確保臨時當機、斷電或中斷最多只損失 30 分鐘內進度。
   - 同時保留每個 Epoch 的評估與 `best_model` 備份（避免被 `save_total_limit` 覆蓋掉最佳權重）。
-- **每完成一個 Stage 即寫報告並 Push 上 GitHub 供檢查**：
-  - 每做完一個 Stage（Stage 0 / 1 / 2 / 3 / 4 / 5），均產出該階段的成果與驗證報告（寫入 `docs/reports/V2_6_R3_STAGE_<N>_REPORT.md` 或更新總追蹤報告），連同該階段程式碼改動一起 `git commit` 並 **`git push origin v2`** 到 GitHub，待你檢閱確認後再進入下一個 Stage。
+- **每完成一個 Stage 即寫報告並 Push 上 GitHub 供檢查（依 Schema 與輪次分類存放）**：
+  - 每做完一個 Stage（Stage 0 ～ Stage 5），均產出獨立報告並按「`docs/reports/<schema>/<round>/`」分類存放，避免根目錄 `docs/` 雜亂：
+    - `docs/reports/dg_request_v1/round3/stage_0_backup.md`
+    - `docs/reports/dg_request_v1/round3/stage_1_tooling_and_baseline.md`
+    - `docs/reports/dg_request_v1/round3/stage_2_dataset_and_guideline.md`
+    - `docs/reports/dg_request_v1/round3/stage_3_sparse_json.md`
+    - `docs/reports/dg_request_v1/round3/stage_4_training.md`
+    - `docs/reports/dg_request_v1/round3/stage_5_benchmark_pk.md`
+    - *(未來導入 OOG 時即對應存放於 `docs/reports/oog_v1/round1/`，依此類推。)*
+  - 每次 Stage 完成即連同該階段程式碼改動 `git commit` 並 **`git push origin v2`** 至 GitHub，待你檢閱確認後再進入下一個 Stage。
   - **資安防護**：真實船公司 Email、SQLite DB、大型模型權重檔、`*_tables.md` 逐筆商業明文報表一律維持 `.gitignore` 僅留本機，推送上 GitHub 的報告僅放指標、統計數據與技術改動摘要。
 
 ---
