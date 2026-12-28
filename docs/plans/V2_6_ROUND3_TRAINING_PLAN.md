@@ -48,41 +48,41 @@
 ## Stage 1：評測器、資料匯出器、推論與驗證修復
 
 ### 1.1 修正 Benchmark 評分腳本（`training/run_benchmark.py`）
-- [ ] **改為逐格非空指標（Leaf-Level Precision / Recall / F1）**：取代目前「頂層 9 Key、空值灌水、子表全對才給 1 分」的失真算法（舊 Top-9 指標可保留為輔助欄位，但不作為主評分）。
-- [ ] **雙軌數值比對**：同時呈現「嚴格字面逐格 F1」與「數值正規化逐格 F1（忽略千分位逗號與小數尾零，如 `8,360.000` == `8360`）」。
-- [ ] **修正 Timeout 耗時歸零 Bug**：`CLIENT_TIMEOUT_OR_ERROR` 不再記為 `0 ms` 拉低平均，報表拆分顯示「完成率（`Completed N/M`）」、「完成件平均耗時」與「總計耗時」。
-- [ ] **修正 Evidence Valid 計算漏洞**：
+- [x] **改為逐格非空指標（Leaf-Level Precision / Recall / F1）**：取代目前「頂層 9 Key、空值灌水、子表全對才給 1 分」的失真算法（舊 Top-9 指標可保留為輔助欄位，但不作為主評分）。
+- [x] **雙軌數值比對**：同時呈現「嚴格字面逐格 F1」與「數值正規化逐格 F1（忽略千分位逗號與小數尾零，如 `8,360.000` == `8360`）」。
+- [x] **修正 Timeout 耗時歸零 Bug**：`CLIENT_TIMEOUT_OR_ERROR` 不再記為 `0 ms` 拉低平均，報表拆分顯示「完成率（`Completed N/M`）」、「完成件平均耗時」與「總計耗時」。
+- [x] **修正 Evidence Valid 計算漏洞**：
   - 只計入 `spec.json` 定義的合法欄位，排除模型亂塞的非法 key。
   - 逾時失敗件不再被分母靜默排除。
-- [ ] **修正 `blocking_issue_count` 與 `Mode = —` Bug**：
+- [x] **修正 `blocking_issue_count` 與 `Mode = —` Bug**：
   - 直接讀取後端回傳的 `validation.blockingErrorCount`（解決 C# `severity` enum 數字比對 `"BLOCKING"` 永遠為 `0` 的問題）。
   - `inference_mode` / `model_name` 改取第一個非空樣本，不再只看 `items[0]`。
-- [ ] **重算 Round 2 基準線**：用修好的腳本直接重算既有的 `dg_request_v1_val_v2.json` 與 `dg_request_v1_locked_v2.json`，留下真實基準分數。
+- [x] **重算 Round 2 基準線**：用修好的腳本直接重算既有的 `dg_request_v1_val_v2.json` 與 `dg_request_v1_locked_v2.json`，留下真實基準分數。
 
 ### 1.2 修正 Dataset Exporter（`training/export_dataset.py`）
-- [ ] **遞迴清除 UI 雜訊鍵**：匯出 JSONL 前遞迴移除 Review UI 寫入的 `"origin"` 鍵（解決目前 27/33 封污染問題）。
-- [ ] **同案件去重（Deduplication）**：切分 Train / Val 前，強制依 `(BookingRef / S/O)` 歸組，避免同筆申請的 `RE_` / `FW_` / `(1)` 副本同時落入 Train 與 Val 造成近重複洩漏。
-- [ ] **支援 Sparse JSON 匯出模式**（搭配 Stage 3，由參數開關控制）。
+- [x] **遞迴清除 UI 雜訊鍵**：匯出 JSONL 前遞迴移除 Review UI 寫入的 `"origin"` 鍵（解決目前 27/33 封污染問題）。
+- [x] **同案件去重（Deduplication）**：切分 Train / Val 前，強制依 `(BookingRef / S/O)` 歸組，避免同筆申請的 `RE_` / `FW_` / `(1)` 副本同時落入 Train 與 Val 造成近重複洩漏。
+- [x] **支援 Sparse JSON 匯出模式**（搭配 Stage 3，由參數開關控制）。
 
 ### 1.3 後端推論與驗證強化（C# Backend）
-- [ ] **允許真正關閉 `format: "json"`**（`OllamaExtractionProvider.cs`）：
+- [x] **允許真正關閉 `format: "json"`**（`OllamaExtractionProvider.cs`）：
   - 目前預設值寫死 `object? formatObj = "json"`，導致即使 `useJsonSchemaFormat: false` 仍觸發 Ollama CPU grammar 掃描拖慢 6–7×。
   - 改為支援在 `ModelProfile` 中明確設定不傳 `format`（`null`），並強化 `TryExtractValidJsonObject` 的輕量 JSON 抽離與常見結尾括號修復（讓微調模型推論從 ~96–260s 降至 ~15–25s）。
-- [ ] **支援 Per-Profile `baseUrl` 覆寫**（`ModelProfile`、`ExtractionRequest`、`OllamaExtractionProvider.cs`）：
+- [x] **支援 Per-Profile `baseUrl` 覆寫**（`ModelProfile`、`ExtractionRequest`、`OllamaExtractionProvider.cs`）：
   - 讓 `Qwen` / `llama3.1` 繼續打本機 Ollama（`http://127.0.0.1:11434`），而 `Phi-4-mini` 可直接路由至本機 PyTorch 推論服務（例如 `http://127.0.0.1:11435`）。
-- [ ] **驗證器嚴格度檢查**（`DeterministicValidator`）：
+- [x] **驗證器嚴格度檢查**（`DeterministicValidator`）：
   - 確認「缺少必填子表（如 `containers` / `goods`）」與「出現 `spec.json` 外的未知 key」均能確實產出 `BLOCKING` error，阻擋結構錯位件誤過關。
 
 ### 1.4 `Phi-4-mini` 本機推論服務與 8GB VRAM 防 OOM 機制
-- [ ] **新增本機輕量 PyTorch/Transformers 推論服務**（如 `training/serve_hf_chat.py`）：
+- [x] **新增本機輕量 PyTorch/Transformers 推論服務**（`training/serve_hf_chat.py`）：
   - 提供相容 Ollama `/api/chat` 的端點，直接載入 `Phi-4-mini` HF 權重（4-bit 或 BF16）與訓練同一套 HF tokenizer，徹底消除 Ollama GGUF 轉換器與 BPE 偏差。
-- [ ] **8GB RTX 5060 顯存安全切換**：
+- [x] **8GB RTX 5060 顯存安全切換**：
   - `run_benchmark.py` 切換評測 Profile 前，對 Ollama 送 `keep_alive: 0` 釋放顯存；PyTorch 服務提供 `/unload` 端點於切換時釋放 GPU VRAM，防止雙服務互搶 8GB VRAM 造成 CUDA OOM。
 
 ### 1.5 回歸測試
-- [ ] 補齊上述修改的單元測試，並執行 `dotnet test` 與 `pytest` 確保既有 V1 / V2 全部維持全綠。
-- [ ] **訓練斷點防呆升級**（`training/train_qlora.py`）：實作 30 分鐘定時自動存檔 Callback（`save_every_minutes: 30`）與 `--resume-from-checkpoint` 續訓支援，確保 Stage 4 訓練過程每半小時自動落盤。
-- [ ] **Stage 1 完成報告**：撰寫 Stage 1 成果報告（含 Round 2 修正後真實基準線、測試結果）並 `git push` 至 GitHub 待檢閱。
+- [x] 補齊上述修改的單元測試，並執行 `dotnet test` 與 `pytest` 確保既有 V1 / V2 全部維持全綠。
+- [x] **訓練斷點防呆升級**（`training/train_qlora.py`）：實作 30 分鐘定時自動存檔 Callback（`save_every_minutes: 30`）與 `--resume-from-checkpoint` 續訓支援，確保 Stage 4 訓練過程每半小時自動落盤。
+- [x] **Stage 1 完成報告**：撰寫 Stage 1 成果報告（[`stage_1_tooling_and_baseline.md`](../reports/dg_request_v1/round3/stage_1_tooling_and_baseline.md)）並 `git push` 至 GitHub 待檢閱。
 
 ---
 

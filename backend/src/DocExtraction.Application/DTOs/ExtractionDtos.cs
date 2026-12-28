@@ -160,6 +160,8 @@ public class ExtractionRequest
     public int? ContextWindowOverride { get; set; }
     public int? MaxOutputTokensOverride { get; set; }
     public bool? UseJsonSchemaFormatOverride { get; set; }
+    public bool? UseJsonFormatOverride { get; set; }
+    public string? BaseUrlOverride { get; set; }
 }
 
 public class ExtractionProviderResult

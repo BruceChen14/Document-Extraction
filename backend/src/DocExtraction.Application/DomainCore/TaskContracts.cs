@@ -82,6 +82,19 @@ public sealed class ModelProfile
     [JsonPropertyName("useJsonSchemaFormat")]
     public bool UseJsonSchemaFormat { get; set; } = true;
 
+    /// <summary>
+    /// Controls fallback Ollama `format: "json"` when UseJsonSchemaFormat is false.
+    /// Set to false on finetuned profiles to omit `format` entirely and avoid slow CPU grammar scanning.
+    /// </summary>
+    [JsonPropertyName("useJsonFormat")]
+    public bool? UseJsonFormat { get; set; }
+
+    /// <summary>
+    /// Optional per-profile LLM server base URL override (e.g. "http://127.0.0.1:11435" for local PyTorch HF server).
+    /// </summary>
+    [JsonPropertyName("baseUrl")]
+    public string? BaseUrl { get; set; }
+
     [JsonPropertyName("temperature")]
     public double Temperature { get; set; } = 0.0;
 

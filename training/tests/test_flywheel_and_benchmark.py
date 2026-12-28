@@ -11,15 +11,22 @@ if str(TRAINING_ROOT) not in sys.path:
 
 from export_dataset import (
     build_minimal_system_header,
+    deduplicate_by_case,
     export_from_sqlite,
     grouped_split,
+    sanitize_extraction_json,
+    stratified_case_split,
     write_jsonl,
 )
 from run_benchmark import (
+    compare_leaf_cells,
+    count_present_fields,
     evaluate_benchmark,
+    recompute_from_saved_report,
     render_markdown_report,
     wilson_ci,
 )
+from train_qlora import find_latest_checkpoint
 
 
 class TestFlywheelAndBenchmark(unittest.TestCase):
@@ -221,6 +228,182 @@ class TestFlywheelAndBenchmark(unittest.TestCase):
 
             lo, hi = wilson_ci(18, 20)
             self.assertTrue(0.65 < lo < 0.90 < hi <= 1.0)
+
+    def test_sanitize_origin_sparse_mode_and_case_dedup_split(self):
+        self.assertEqual(
+            build_minimal_system_header("shipping.document.extract", "DG_REQUEST_V1", "1.0", output_format="sparse"),
+            "TASK=EXTRACT SCHEMA=DG_REQUEST_V1 VERSION=1.0 MODE=EVIDENCE_STRICT_SPARSE",
+        )
+        raw = json.dumps(
+            {
+                "schema": "DG_REQUEST_V1",
+                "schemaVersion": "1.0",
+                "operator": {"rawValue": None, "status": "NOT_FOUND", "evidence": [], "origin": "MANUAL"},
+                "bookingRef": {
+                    "rawValue": "BK-001",
+                    "status": "PRESENT",
+                    "evidence": [{"blockId": "E_BODY_B001", "quote": "BK-001"}],
+                    "origin": "MANUAL",
+                },
+                "goods": {
+                    "status": "PRESENT",
+                    "items": [
+                        {
+                            "unNo": {"rawValue": "1247", "status": "PRESENT", "evidence": [], "origin": "MANUAL"},
+                            "flashPoint": {"rawValue": None, "status": "NOT_FOUND", "evidence": []},
+                        }
+                    ],
+                },
+                "segGroups": {"status": "NOT_FOUND", "items": [], "evidence": []},
+            }
+        )
+        cleaned_full = json.loads(sanitize_extraction_json(raw, strip_ui_metadata=True, output_format="full"))
+        self.assertNotIn("origin", cleaned_full["operator"])
+        self.assertNotIn("origin", cleaned_full["bookingRef"])
+        self.assertNotIn("origin", cleaned_full["goods"]["items"][0]["unNo"])
+        self.assertIn("operator", cleaned_full)
+
+        cleaned_sparse = json.loads(sanitize_extraction_json(raw, strip_ui_metadata=True, output_format="sparse"))
+        self.assertNotIn("operator", cleaned_sparse)
+        self.assertNotIn("segGroups", cleaned_sparse)
+        self.assertIn("bookingRef", cleaned_sparse)
+        self.assertEqual(list(cleaned_sparse["goods"]["items"][0].keys()), ["unNo"])
+
+        # Case deduplication + stratified case split
+        records = []
+        for i in range(6):
+            bk = f"BK-{i % 4:03d}"  # 4 unique cases, 2 duplicates
+            records.append(
+                {
+                    "sample_id": f"DOC-{i}",
+                    "target_schema": "DG_REQUEST_V1",
+                    "template_group": "TSL_TEMPLATE_B",
+                    "messages": [
+                        {"role": "system", "content": "SYS"},
+                        {"role": "user", "content": "USR"},
+                        {
+                            "role": "assistant",
+                            "content": json.dumps(
+                                {"schema": "DG_REQUEST_V1", "bookingRef": {"rawValue": bk, "status": "PRESENT"}}
+                            ),
+                        },
+                    ],
+                }
+            )
+        unique, dropped = deduplicate_by_case(records)
+        self.assertEqual(len(unique), 4)
+        self.assertEqual(len(dropped), 2)
+
+        tr, va, rep = stratified_case_split(unique, val_ratio=0.25, min_val_per_group=1)
+        self.assertEqual(len(tr) + len(va), 4)
+        self.assertGreaterEqual(len(va), 1)
+        self.assertFalse(rep["by_schema_group"]["DG_REQUEST_V1::TSL_TEMPLATE_B"]["case_leakage_detected"])
+
+    def test_leaf_level_f1_numeric_norm_illegal_evidence_and_timeout_metrics(self):
+        truth_json = json.dumps(
+            {
+                "schema": "DG_REQUEST_V1",
+                "schemaVersion": "1.0",
+                "operator": {"rawValue": None, "status": "NOT_FOUND", "evidence": []},
+                "bookingRef": {"rawValue": "790260010917", "status": "PRESENT", "evidence": []},
+                "voyages": {
+                    "status": "PRESENT",
+                    "items": [{"vessel": {"rawValue": "YM TEST", "status": "PRESENT", "evidence": []}}],
+                },
+                "goods": {
+                    "status": "PRESENT",
+                    "items": [
+                        {"grossWeight": {"rawValue": "8,360.000", "status": "PRESENT", "evidence": []}},
+                    ],
+                },
+            }
+        )
+        # Pred has numeric format variation ('8360' vs '8,360.000') AND an illegal key inside voyages
+        pred_json = json.dumps(
+            {
+                "schema": "DG_REQUEST_V1",
+                "schemaVersion": "1.0",
+                "operator": {"rawValue": None, "status": "NOT_FOUND", "evidence": []},
+                "bookingRef": {"rawValue": "790260010917", "status": "PRESENT", "evidence": []},
+                "voyages": {
+                    "status": "PRESENT",
+                    "items": [
+                        {
+                            "vessel": {"rawValue": "YM TEST", "status": "PRESENT", "evidence": []},
+                            "hallucinatedKey": {"rawValue": "JUNK", "status": "PRESENT", "evidence": []},
+                        }
+                    ],
+                },
+                "goods": {
+                    "status": "PRESENT",
+                    "items": [
+                        {"grossWeight": {"rawValue": "8360", "status": "PRESENT", "evidence": []}},
+                    ],
+                },
+            }
+        )
+        strict_res = compare_leaf_cells(pred_json, truth_json, numeric_norm=False)
+        norm_res = compare_leaf_cells(pred_json, truth_json, numeric_norm=True)
+        self.assertEqual(strict_res["tp"], 2)  # bookingRef + vessel
+        self.assertEqual(norm_res["tp"], 3)    # + grossWeight ('8360' == '8,360.000')
+        self.assertEqual(norm_res["pred_present"], 4)  # includes hallucinatedKey -> Precision = 3/4
+
+        allowed = ({"operator", "bookingRef"}, {"voyages": {"vessel"}, "goods": {"grossWeight"}})
+        valid_paths, illegal_paths = count_present_fields(pred_json, allowed_schema=allowed)
+        self.assertEqual(len(valid_paths), 3)
+        self.assertEqual(illegal_paths, ["voyages.items[0].hallucinatedKey"])
+
+        # Timeout sample + completed sample: Mode must not be None, completed latency must ignore 0ms timeout
+        samples = [
+            {
+                "sample_id": "DOC-T1",
+                "target_schema": "DG_REQUEST_V1",
+                "messages": [{"role": "assistant", "content": truth_json}],
+            },
+            {
+                "sample_id": "DOC-T2",
+                "target_schema": "DG_REQUEST_V1",
+                "messages": [{"role": "assistant", "content": truth_json}],
+            },
+        ]
+
+        def mock_exec(doc_id: str, schema: str, prof: str):
+            if doc_id == "DOC-T1":
+                return {"success": False, "durationMs": 0, "errorCode": "CLIENT_TIMEOUT_OR_ERROR"}
+            return {
+                "success": True,
+                "inferenceMode": "finetuned",
+                "resolvedModelName": "dg-request-qwen25-3b:v3",
+                "durationMs": 20000,
+                "promptTokens": 1200,
+                "outputJson": json.dumps(
+                    {
+                        "draftJson": pred_json,
+                        "validation": {
+                            "isAutoApprovable": False,
+                            "blockingErrorCount": 2,
+                            "issues": [{"severity": "BLOCKING_ERROR", "errorCode": "SCHEMA_VALIDATION_FAILED"}],
+                        },
+                    }
+                ),
+            }
+
+        rep = evaluate_benchmark(samples, ["p1"], mock_exec, schema_spec_map={"DG_REQUEST_V1": allowed})
+        row = rep["results"][0]
+        self.assertEqual(row["inference_mode"], "finetuned")
+        self.assertEqual(row["completed_count"], 1)
+        self.assertEqual(row["avg_completed_duration_ms"], 20000.0)
+        self.assertEqual(row["illegal_present_fields"], 1)
+        self.assertEqual(row["evidence_validity_rate"], 0.75)  # 3 valid / (3 valid + 1 illegal)
+        self.assertEqual(rep["sample_details"][1]["blocking_issue_count"], 2)
+
+        # Also test find_latest_checkpoint helper
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp)
+            (p / "checkpoint-15").mkdir()
+            (p / "checkpoint-45").mkdir()
+            (p / "checkpoint-5").mkdir()
+            self.assertEqual(Path(find_latest_checkpoint(p)).name, "checkpoint-45")
 
 
 if __name__ == "__main__":

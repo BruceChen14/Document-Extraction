@@ -165,6 +165,7 @@
     {
       "profileId": "dg-request-v1-lora-phi4mini-v2",
       "provider": "Ollama",
+      "baseUrl": "http://127.0.0.1:11435",
       "modelName": "dg-request-phi4-mini:v2",
       "modelVersion": "qlora-phi4-mini-3.8b-rtx5060-v2",
       "inferenceMode": "finetuned",
@@ -173,6 +174,7 @@
       "useFewShot": false,
       "canonicalSampleLimit": 0,
       "useJsonSchemaFormat": false,
+      "useJsonFormat": false,
       "temperature": 0.0,
       "contextWindow": 6144,
       "maxOutputTokens": 4096,
@@ -183,7 +185,7 @@
         "DG_REQUEST_V1"
       ],
       "status": "CANDIDATE",
-      "notes": "Round 2 non-China QLoRA candidate: Microsoft Phi-4-mini-instruct 3.8B (assistant-only loss, r=16 all-linear, format=json)"
+      "notes": "Round 2 non-China QLoRA candidate: Microsoft Phi-4-mini-instruct 3.8B via local PyTorch HF server (:11435)"
     },
     {
       "profileId": "dg-request-v1-lora-qwen3b-v2",
@@ -196,6 +198,7 @@
       "useFewShot": false,
       "canonicalSampleLimit": 0,
       "useJsonSchemaFormat": false,
+      "useJsonFormat": false,
       "temperature": 0.0,
       "contextWindow": 6144,
       "maxOutputTokens": 4096,
@@ -206,7 +209,7 @@
         "DG_REQUEST_V1"
       ],
       "status": "CANDIDATE",
-      "notes": "Round 2 QLoRA candidate: Qwen2.5-3B-Instruct (assistant-only loss, r=16 all-linear, format=json)"
+      "notes": "Round 2 QLoRA candidate: Qwen2.5-3B-Instruct via Ollama (format=null fast decoding)"
     },
     {
       "profileId": "si-v1-prompt-qwen25coder",

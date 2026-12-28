@@ -19,8 +19,10 @@ import argparse
 import inspect
 import json
 import os
+import re
+import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 
 def check_environment() -> int:
@@ -125,14 +127,42 @@ def build_tokenized_dataset(
     return items
 
 
-def train_from_config(config_path: str | Path) -> int:
+def find_latest_checkpoint(output_dir: str | Path) -> Optional[str]:
+    """Finds the highest-numbered checkpoint-* directory under output_dir for resume."""
+    root = Path(output_dir)
+    if not root.exists():
+        return None
+    numbered: list[tuple[int, Path]] = []
+    for child in root.iterdir():
+        if child.is_dir():
+            m = re.match(r"^checkpoint-(\d+)$", child.name)
+            if m:
+                numbered.append((int(m.group(1)), child))
+    if not numbered:
+        return None
+    numbered.sort(key=lambda x: x[0])
+    return str(numbered[-1][1])
+
+
+def train_from_config(
+    config_path: str | Path,
+    resume_from_checkpoint: Optional[str] = None,
+    save_every_minutes_override: Optional[float] = None,
+) -> int:
     import yaml
     import torch
     import torch.nn.functional as F
     from torch.utils.checkpoint import checkpoint as grad_checkpoint
     from datasets import Dataset
     from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
-    from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig, Trainer, TrainingArguments
+    from transformers import (
+        AutoModelForCausalLM,
+        AutoTokenizer,
+        BitsAndBytesConfig,
+        Trainer,
+        TrainerCallback,
+        TrainingArguments,
+    )
 
     os.environ.setdefault("HF_HOME", r"D:\hf_cache")
     os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
@@ -280,7 +310,7 @@ def train_from_config(config_path: str | Path) -> int:
         "gradient_checkpointing": bool(cfg.get("gradient_checkpointing", True)),
         "logging_steps": int(cfg.get("logging_steps", 1)),
         "save_strategy": save_strategy,
-        "save_total_limit": int(cfg.get("save_total_limit", 2)),
+        "save_total_limit": int(cfg.get("save_total_limit", 4)),
         "report_to": "none",
         "remove_unused_columns": False,
         "prediction_loss_only": True,
@@ -365,6 +395,77 @@ def train_from_config(config_path: str | Path) -> int:
             loss = total_loss / float(total_tokens)
             return (loss, {"loss": loss}) if return_outputs else loss
 
+    save_every_minutes = (
+        float(save_every_minutes_override)
+        if save_every_minutes_override is not None
+        else float(cfg.get("save_every_minutes", 30.0))
+    )
+
+    class PeriodicTimeSaveCallback(TrainerCallback):
+        """Triggers full Trainer checkpoint save every `interval_minutes` wall-clock minutes."""
+
+        def __init__(self, interval_minutes: float) -> None:
+            self.interval_sec = max(0.0, float(interval_minutes) * 60.0)
+            self._last_save_ts = time.monotonic()
+
+        def on_train_begin(self, args, state, control, **kwargs):
+            self._last_save_ts = time.monotonic()
+            if self.interval_sec > 0:
+                print(f"[AutoSave] Periodic checkpoint enabled: every {self.interval_sec / 60.0:.1f} min")
+            return control
+
+        def on_save(self, args, state, control, **kwargs):
+            self._last_save_ts = time.monotonic()
+            return control
+
+        def on_step_end(self, args, state, control, **kwargs):
+            if self.interval_sec <= 0 or state.global_step <= 0:
+                return control
+            elapsed = time.monotonic() - self._last_save_ts
+            if elapsed >= self.interval_sec:
+                print(
+                    f"[AutoSave] {elapsed / 60.0:.1f} min elapsed at step {state.global_step} "
+                    f"(epoch {state.epoch:.2f}) -> triggering checkpoint save..."
+                )
+                control.should_save = True
+                self._last_save_ts = time.monotonic()
+            return control
+
+    class BestAdapterBackupCallback(TrainerCallback):
+        """Mirrors the best eval_loss LoRA adapter to <output_dir>/best_adapter so save_total_limit never evicts it."""
+
+        def __init__(self, backup_dir: Path, tok: Any) -> None:
+            self.backup_dir = backup_dir
+            self.tok = tok
+            self.best_loss: Optional[float] = None
+
+        def on_evaluate(self, args, state, control, metrics=None, model=None, **kwargs):
+            if not metrics or "eval_loss" not in metrics or model is None:
+                return control
+            val = float(metrics["eval_loss"])
+            if self.best_loss is None or val < self.best_loss:
+                self.best_loss = val
+                self.backup_dir.mkdir(parents=True, exist_ok=True)
+                model.save_pretrained(str(self.backup_dir))
+                self.tok.save_pretrained(str(self.backup_dir))
+                (self.backup_dir / "best_eval_meta.json").write_text(
+                    json.dumps(
+                        {"eval_loss": val, "global_step": state.global_step, "epoch": state.epoch},
+                        indent=2,
+                    ),
+                    encoding="utf-8",
+                )
+                print(
+                    f"[BestBackup] New best eval_loss={val:.4f} at step {state.global_step} "
+                    f"(epoch {state.epoch:.2f}) -> saved to {self.backup_dir}"
+                )
+            return control
+
+    callbacks = [
+        PeriodicTimeSaveCallback(save_every_minutes),
+        BestAdapterBackupCallback(output_dir / "best_adapter", tokenizer),
+    ]
+
     trainer_sig = inspect.signature(Trainer.__init__).parameters
     trainer_kwargs: dict[str, Any] = {
         "model": model,
@@ -372,14 +473,28 @@ def train_from_config(config_path: str | Path) -> int:
         "train_dataset": train_ds,
         "eval_dataset": val_ds,
         "data_collator": pad_collator,
+        "callbacks": callbacks,
     }
     if "processing_class" in trainer_sig:
         trainer_kwargs["processing_class"] = tokenizer
     elif "tokenizer" in trainer_sig:
         trainer_kwargs["tokenizer"] = tokenizer
 
+    resolved_resume: Optional[str | bool] = None
+    if resume_from_checkpoint:
+        if str(resume_from_checkpoint).strip().lower() == "auto":
+            found = find_latest_checkpoint(output_dir)
+            if found:
+                print(f"[Resume] Auto-detected latest checkpoint: {found}")
+                resolved_resume = found
+            else:
+                print(f"[Resume] No existing checkpoint found under {output_dir}; starting fresh.")
+        else:
+            resolved_resume = str(resume_from_checkpoint)
+            print(f"[Resume] Resuming from checkpoint: {resolved_resume}")
+
     trainer = ChunkedLossTrainer(**trainer_kwargs)
-    trainer.train()
+    trainer.train(resume_from_checkpoint=resolved_resume)
 
     # Save training history summary for easy inspection
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -402,13 +517,28 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Local RTX 5060 QLoRA Trainer for Document Extraction V2")
     parser.add_argument("--check-env", action="store_true", help="Verify PyTorch CUDA / RTX 5060 / QLoRA libraries")
     parser.add_argument("--config", default=None, help="Path to YAML training config")
+    parser.add_argument(
+        "--resume-from-checkpoint",
+        default=None,
+        help="Path to checkpoint dir or 'auto' to resume from latest checkpoint-* in output_dir",
+    )
+    parser.add_argument(
+        "--save-every-minutes",
+        type=float,
+        default=None,
+        help="Wall-clock minutes between automatic checkpoint saves (default: 30, <=0 disables)",
+    )
     args = parser.parse_args()
 
     if args.check_env:
         return check_environment()
     if not args.config:
         parser.error("Provide either --check-env or --config <yaml_path>.")
-    return train_from_config(args.config)
+    return train_from_config(
+        args.config,
+        resume_from_checkpoint=args.resume_from_checkpoint,
+        save_every_minutes_override=args.save_every_minutes,
+    )
 
 
 if __name__ == "__main__":

@@ -422,7 +422,9 @@ public class DocumentExtractionService
             TemperatureOverride = settings.TemperatureOverride,
             ContextWindowOverride = settings.ContextWindowOverride,
             MaxOutputTokensOverride = settings.MaxOutputTokensOverride,
-            UseJsonSchemaFormatOverride = settings.UseJsonSchemaFormatOverride
+            UseJsonSchemaFormatOverride = settings.UseJsonSchemaFormatOverride,
+            UseJsonFormatOverride = settings.UseJsonFormatOverride,
+            BaseUrlOverride = settings.BaseUrlOverride
         };
     }
 
@@ -490,7 +492,9 @@ public class DocumentExtractionService
             TemperatureOverride = profile?.Temperature,
             ContextWindowOverride = profile is { ContextWindow: > 0 } ? profile.ContextWindow : null,
             MaxOutputTokensOverride = profile is { MaxOutputTokens: > 0 } ? profile.MaxOutputTokens : null,
-            UseJsonSchemaFormatOverride = profile?.UseJsonSchemaFormat
+            UseJsonSchemaFormatOverride = profile?.UseJsonSchemaFormat,
+            UseJsonFormatOverride = profile?.UseJsonFormat,
+            BaseUrlOverride = string.IsNullOrWhiteSpace(profile?.BaseUrl) ? null : profile.BaseUrl.Trim()
         };
     }
 
@@ -511,5 +515,7 @@ public class DocumentExtractionService
         public int? ContextWindowOverride { get; init; }
         public int? MaxOutputTokensOverride { get; init; }
         public bool? UseJsonSchemaFormatOverride { get; init; }
+        public bool? UseJsonFormatOverride { get; init; }
+        public string? BaseUrlOverride { get; init; }
     }
 }
