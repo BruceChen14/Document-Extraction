@@ -39,9 +39,9 @@
 
 ## Stage 0：環境備份與基準鎖定（動手前第一步）
 
-- [ ] 備份目前 SQLite 資料庫（`backend/src/DocExtraction.Api/data/doc_engine.db`）至安全備份檔，避免清洗 GT 或批次匯入時誤傷既有 33 封人工核准資料。
-- [ ] 保留 Round 2 的 `training/reports/splits_dg_request_v1/` 與 `dg_request_v1_*_v2.json` 報表快照，供 Round 3 進行跨輪縱向比較。
-- [ ] **Stage 0 完成報告**：紀錄備份路徑與基準快照摘要，寫成 Stage 0 報告並 `git push` 至 GitHub 待檢閱。
+- [x] 備份目前 SQLite 資料庫（`backend/src/DocExtraction.Api/data/doc_engine.db`）至安全備份檔，避免清洗 GT 或批次匯入時誤傷既有 33 封人工核准資料。
+- [x] 保留 Round 2 的 `training/reports/splits_dg_request_v1/` 與 `dg_request_v1_*_v2.json` 報表快照，供 Round 3 進行跨輪縱向比較。
+- [x] **Stage 0 完成報告**：紀錄備份路徑與基準快照摘要，寫成 Stage 0 報告（[`stage_0_backup.md`](../reports/dg_request_v1/round3/stage_0_backup.md)）並 `git push` 至 GitHub 待檢閱。
 
 ---
 
