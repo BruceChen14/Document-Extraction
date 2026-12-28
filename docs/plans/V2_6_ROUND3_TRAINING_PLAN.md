@@ -89,26 +89,26 @@
 ## Stage 2：標註準則統一與黃金資料擴充（33 → ~75 封）
 
 ### 2.1 先統一現有 33 封 GT 的標註規範
-- [ ] **`reqNo`**：明確定義填寫規則（例如：僅信件明列 `S/O` / `Shipper ref no.` / `DG Ref. No.` 時填入，無則 `NOT_FOUND`；修正 `TSL_TEMPLATE_A` 中 3 封填 `"1"` 與 11 封填 Booking No 打架的問題）。
-- [ ] **`marinePollutant`**：統一格式（對齊下游 Oracle `REQUEST_MP` 規範，例如統一為 `Y`/`N` 或依原文保留）。
-- [ ] **`grossWeight` / `netWeight`**：統一數值格式（建議去千分位逗號，方便後續寫入 Oracle 數值欄）。
-- [ ] **`outerPkgType`**：統一只填包裝類型（如 `DRUMS`、`PKGS`、`ISO TANK`、`Unpackaged`），不混入數量前綴。
-- [ ] **補齊邊界規則**：
+- [x] **`reqNo`**：明確定義填寫規則（例如：僅信件明列 `S/O` / `Shipper ref no.` / `DG Ref. No.` 時填入，無則 `NOT_FOUND`；修正 `TSL_TEMPLATE_A` 中 3 封填 `"1"` 與 11 封填 Booking No 打架的問題）。
+- [x] **`marinePollutant`**：統一格式（對齊下游 Oracle `REQUEST_MP` 規範，例如統一為 `Y`/`N` 或依原文保留）。
+- [x] **`grossWeight` / `netWeight`**：統一數值格式（建議去千分位逗號，方便後續寫入 Oracle 數值欄）。
+- [x] **`outerPkgType`**：統一只填包裝類型（如 `DRUMS`、`PKGS`、`ISO TANK`、`Unpackaged`），不混入數量前綴。
+- [x] **補齊邊界規則**：
   - 確認 SITC 偶發「`Booking ref no.` 空白、僅有 `S/O`」之合法申請件處理方式（評估調整 `spec.json` 必填規則或改為 `bookingRef` / `reqNo` 至少擇一必填）。
   - 確認 `EMPTY UNCLEAN`、`SOC/MEGC` 罐櫃之 `containerType` / `goodsAddInfo` 填法。
-- [ ] **修正零星錯誤 Evidence**：清查並修正既有 33 封中少數人工改值後貼錯的 quote。
+- [x] **修正零星錯誤 Evidence**：清查並修正既有 33 封中少數人工改值後貼錯的 quote。
 
 ### 2.2 去重後分層補審擴充資料集
 先對 `DG testing/mail/` 220 封做同案件（Booking No / S/O）去重（排除重複 `RE_`/`FW_`/`(1)` 副本），再透過 `import_dg_emails.py` 補審至約 **70–75 封**獨立黃金案件：
 
 | 版型 (`template_group`) | 總檔數 | 目前已核 | Round 3 目標已核 | Train / Val 切分建議 |
 |---|---:|---:|---:|---|
-| `TSL_TEMPLATE_A` | 151 | 14 | **~30 封**（優先挑多品項／多航段／有 SegGroup） | Train ~25 + Val ~5 |
-| `SITC_TEMPLATE_A` | 54 | 12 | **~28 封**（去重後涵蓋一般與 `DG CARGO APPLICATION`） | Train ~23 + Val ~5 |
-| `TSL_TEMPLATE_B` | 15 | 7 | **~15 封**（去重後全數納入） | **Train ~10 + Val ~5** |
-| **合計** | **220** | **33** | **~73 封** | **Train ~58 / Val ~15** |
+| `TSL_TEMPLATE_A` | 151 | 14 | **31 封**（實際達成，含多品項／多航段） | Train 25 + Val 6 |
+| `SITC_TEMPLATE_A` | 54 | 12 | **28 封**（實際達成） | Train 22 + Val 6 |
+| `TSL_TEMPLATE_B` | 15 | 7 | **13 封**（實際達成） | **Train 10 + Val 3** |
+| **合計** | **220** | **33** | **72 封** | **Train 57 / Val 15** |
 
-- [ ] **Stage 2 完成報告**：撰寫標註規範統整、去重統計與 Train / Val 切分統計報告（脫敏、不含船公司明文）並 `git push` 至 GitHub 待檢閱。
+- [x] **Stage 2 完成報告**：撰寫標註規範統整、去重統計與 Train / Val 切分統計報告（[`stage_2_dataset_and_guideline.md`](../reports/dg_request_v1/round3/stage_2_dataset_and_guideline.md)）並 `git push` 至 GitHub 待檢閱。
 
 ---
 
