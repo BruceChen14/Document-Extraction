@@ -2,8 +2,8 @@
 
 > **專案版本：** V1.0  
 > **制定日期：** 2026-11-18  
-> **依據規格：** `docs/Document_Extraction_V1_Implementation_Spec.md`  
-> **環境盤點依據：** `docs/PROJECT_DISCOVERY.md` 及 `docs/ENVIRONMENT.md`  
+> **依據規格：** `docs/specs/Document_Extraction_V1_Implementation_Spec.md`  
+> **環境盤點依據：** `docs/ops/PROJECT_DISCOVERY.md` 及 `docs/ops/ENVIRONMENT.md`  
 > **原則提醒：** Antigravity 在每一階段開始前需經審查，一次只執行一個 Phase，禁止跨階段自行撰寫後續程式碼。
 
 ---

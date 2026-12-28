@@ -2,7 +2,7 @@
 
 > **專案版本：** V1.0  
 > **建立時間：** 2026-11-18  
-> **依據規範：** `docs/Document_Extraction_V1_Implementation_Spec.md` 第 20 節
+> **依據規範：** `docs/specs/Document_Extraction_V1_Implementation_Spec.md` 第 20 節
 
 在進入相關實作階段前，下列問題需由專案負責人或業務端逐步確認，實作人員不得任意推定或硬編碼：
 

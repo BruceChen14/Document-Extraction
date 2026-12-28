@@ -75,7 +75,7 @@ flowchart LR
 
 ## 快速開始（Quick Start）
 
-> 完整環境盤點與維運排錯請參考 [`docs/ENVIRONMENT.md`](docs/ENVIRONMENT.md) 與 [`docs/DEPLOYMENT_AND_OPERATIONS.md`](docs/DEPLOYMENT_AND_OPERATIONS.md)。
+> 完整環境盤點與維運排錯請參考 [`docs/ops/ENVIRONMENT.md`](docs/ops/ENVIRONMENT.md) 與 [`docs/ops/DEPLOYMENT_AND_OPERATIONS.md`](docs/ops/DEPLOYMENT_AND_OPERATIONS.md)。
 
 ### 1. 前置需求
 - **.NET 8 SDK**（LTS）
@@ -169,14 +169,23 @@ flowchart LR
 
 ## 文件索引（`docs/`）
 
-### V1 基礎規格與維運文件
-- [V1 詳細實作規格](docs/Document_Extraction_V1_Implementation_Spec.md)
-- [V1 實作開發計畫](docs/IMPLEMENTATION_PLAN.md)
-- [本機開發環境盤點](docs/ENVIRONMENT.md)
-- [部署與維運操作手冊](docs/DEPLOYMENT_AND_OPERATIONS.md)
+### 系統與研究規格（`docs/specs/`）
+- [V1 詳細實作規格](docs/specs/Document_Extraction_V1_Implementation_Spec.md)
+- [Domain-native AI Core 規格書](docs/specs/Domain_Native_AI_Core_Spec.md)
+- [文件擷取系統 V2 規格書（DDL 導入與隔離架構）](docs/specs/Document_Extraction_V2_Spec.md)
+- [領域模型特化研究規格書（Benchmark / QLoRA）](docs/specs/Domain_Model_Research_Spec.md)
 
-### V2 規劃與研究規格
-- [Domain-native AI Core 規格書](docs/Domain_Native_AI_Core_Spec.md)
-- [文件擷取系統 V2 規格書（DDL 導入與隔離架構）](docs/Document_Extraction_V2_Spec.md)
-- [領域模型特化研究規格書（Benchmark / QLoRA）](docs/Domain_Model_Research_Spec.md)
-- [V2 分階段實作開發計畫](docs/V2_IMPLEMENTATION_PLAN.md)
+### 實作與訓練計畫（`docs/plans/`）
+- [V1 實作開發計畫](docs/plans/IMPLEMENTATION_PLAN.md)
+- [V2 分階段實作開發計畫](docs/plans/V2_IMPLEMENTATION_PLAN.md)
+- [V2-6 Round 3 雙模型 QLoRA 訓練計畫](docs/plans/V2_6_ROUND3_TRAINING_PLAN.md)
+
+### 環境、盤點與維運手冊（`docs/ops/`）
+- [專案現況盤點報告](docs/ops/PROJECT_DISCOVERY.md)
+- [本機開發環境盤點](docs/ops/ENVIRONMENT.md)
+- [部署與維運操作手冊](docs/ops/DEPLOYMENT_AND_OPERATIONS.md)
+- [待業務與技術確認清單](docs/ops/OPEN_QUESTIONS.md)
+
+### 訓練與測試報告（`docs/reports/`）
+- [DG Request V1 — Round 1–2 QLoRA 實驗紀錄](docs/reports/dg_request_v1/round1_2_experiment_log.md)
+- `docs/reports/dg_request_v1/round3/`（Round 3 各 Stage 驗證與 PK 報告）

@@ -4,9 +4,9 @@
 > **版本：** V2.0-Draft  
 > **日期：** 2026-12-06  
 > **關聯文件：**
-> - Domain-native Core 規格：`docs/Domain_Native_AI_Core_Spec.md`
-> - V2 文件擷取引擎規格：`docs/Document_Extraction_V2_Spec.md`
-> - V2 分階段開發計畫：`docs/V2_IMPLEMENTATION_PLAN.md`
+> - Domain-native Core 規格：`docs/specs/Domain_Native_AI_Core_Spec.md`
+> - V2 文件擷取引擎規格：`docs/specs/Document_Extraction_V2_Spec.md`
+> - V2 分階段開發計畫：`docs/plans/V2_IMPLEMENTATION_PLAN.md`
 
 ---
 

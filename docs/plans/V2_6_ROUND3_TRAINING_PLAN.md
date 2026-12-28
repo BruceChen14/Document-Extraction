@@ -2,7 +2,7 @@
 
 > **建立日期：** 2026-12-28  
 > **分支：** `v2`  
-> **承接基礎：** [`docs/V2_6_DG_TRAINING_EXPERIMENT_LOG.md`](./V2_6_DG_TRAINING_EXPERIMENT_LOG.md)（Round 1–2 實驗紀錄）  
+> **承接基礎：** [`docs/reports/dg_request_v1/round1_2_experiment_log.md`](../reports/dg_request_v1/round1_2_experiment_log.md)（Round 1–2 實驗紀錄）  
 > **目前狀態：** 計畫已定稿保存，**待指示後啟動執行**。
 
 ---

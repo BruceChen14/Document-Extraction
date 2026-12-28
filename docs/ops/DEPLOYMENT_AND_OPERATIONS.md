@@ -2,7 +2,7 @@
 
 > **版本：** V1.0  
 > **架構：** C# (.NET 8) Orchestrator + Python (PyMuPDF / PaddleOCR 3.3.2) Parser + Local Ollama LLM + SQLite (WAL) + Angular 21 Review Console  
-> **規格依據：** `docs/Document_Extraction_V1_Implementation_Spec.md`
+> **規格依據：** `docs/specs/Document_Extraction_V1_Implementation_Spec.md`
 
 ---
 

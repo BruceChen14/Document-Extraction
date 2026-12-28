@@ -3,10 +3,10 @@
 > **專案版本：** V2.1  
 > **制定日期：** 2026-12-07  
 > **依據規格：**
-> - `docs/Domain_Native_AI_Core_Spec.md`
-> - `docs/Document_Extraction_V2_Spec.md`（V2.1：Table DDL 導入＋分級擴充＋多類型隔離）
-> - `docs/Domain_Model_Research_Spec.md`
-> - 既有基礎：`docs/Document_Extraction_V1_Implementation_Spec.md`（V1 Phase 1～7 已完成）
+> - `docs/specs/Domain_Native_AI_Core_Spec.md`
+> - `docs/specs/Document_Extraction_V2_Spec.md`（V2.1：Table DDL 導入＋分級擴充＋多類型隔離）
+> - `docs/specs/Domain_Model_Research_Spec.md`
+> - 既有基礎：`docs/specs/Document_Extraction_V1_Implementation_Spec.md`（V1 Phase 1～7 已完成）
 >
 > **終極目標流程驗證基準：**
 > 假設 `OOG` 已套用本平台，新增 `DG Booking` 時僅需：

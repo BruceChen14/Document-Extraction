@@ -10,9 +10,9 @@
 ## 1. Platform & Workflow Upgrades Completed in This Stage
 
 ### 1.1 Official `DG_REQUEST_V1` Schema Pack & Backend Isolation
-- Added `ingestEmailAttachments` (default `true`) and `autoClassifyEligible` (default `true`) flags to [`DocumentSchemaSpec.cs`](../backend/src/DocExtraction.Application/SchemaSpec/DocumentSchemaSpec.cs).
-  - [`DocumentParsingService.cs`](../backend/src/DocExtraction.Application/Services/DocumentParsingService.cs) skips child email attachment ingestion (SDS PDFs, zips, signatures) when `ingestEmailAttachments == false`.
-  - [`ShippingDocumentClassifyTaskHandler.cs`](../backend/src/DocExtraction.Application/DomainCore/ShippingDocumentClassifyTaskHandler.cs) filters `AUTO` classification candidates by `autoClassifyEligible` so `DG_REQUEST_V1` stays isolated from `DG_BOOKING_V1` and all existing V1/V2 tests remain green.
+- Added `ingestEmailAttachments` (default `true`) and `autoClassifyEligible` (default `true`) flags to [`DocumentSchemaSpec.cs`](../../../backend/src/DocExtraction.Application/SchemaSpec/DocumentSchemaSpec.cs).
+  - [`DocumentParsingService.cs`](../../../backend/src/DocExtraction.Application/Services/DocumentParsingService.cs) skips child email attachment ingestion (SDS PDFs, zips, signatures) when `ingestEmailAttachments == false`.
+  - [`ShippingDocumentClassifyTaskHandler.cs`](../../../backend/src/DocExtraction.Application/DomainCore/ShippingDocumentClassifyTaskHandler.cs) filters `AUTO` classification candidates by `autoClassifyEligible` so `DG_REQUEST_V1` stays isolated from `DG_BOOKING_V1` and all existing V1/V2 tests remain green.
 - Created official 5-table schema pack under `config/schemas/dg_request_v1/` (`source.ddl.sql`, `spec.json`, `system.md`, `samples.json`) and registered it in `config/schemas/schema_registry.json`.
 - Created batch ingestion & draft pre-cleaning tools:
   - `training/import_dg_emails.py`: idempotent `.msg` upload, `template_group` tagging, parse, extract, validate.
@@ -67,7 +67,7 @@
 ## 4. Benchmark Evaluation Results (Round 2)
 
 ### 4.1 Held-Out Validation Set (`val.jsonl`, N = 4, Seen Templates / Unseen Emails)
-Source: [`dg_request_v1_val_v2.md`](../training/reports/dg_request_v1_val_v2.md)
+Source: [`dg_request_v1_val_v2.md`](../../../training/reports/dg_request_v1_val_v2.md)
 
 | Model Profile | Actual Model (Size) | Mode | Field Match | Evidence Valid | False Auto-Approve | Avg Latency | Avg Prompt Tok |
 |---|---|---|---:|---:|---:|---:|---:|
@@ -82,7 +82,7 @@ Source: [`dg_request_v1_val_v2.md`](../training/reports/dg_request_v1_val_v2.md)
 - Handled SITC swapped `Vessel` / `Voyage` labels reliably.
 
 ### 4.2 Out-of-Template Locked Test (`locked_test.jsonl`, N = 7, 100% Unseen `TSL_TEMPLATE_B`)
-Source: [`dg_request_v1_locked_v2.md`](../training/reports/dg_request_v1_locked_v2.md)
+Source: [`dg_request_v1_locked_v2.md`](../../../training/reports/dg_request_v1_locked_v2.md)
 
 | Model Profile | Completed | Field Match | Evidence Valid | False Auto-Approve | Avg Prompt Tok |
 |---|---:|---:|---:|---:|---:|

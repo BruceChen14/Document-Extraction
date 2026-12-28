@@ -3,7 +3,7 @@
 > **專案名稱：** 異質文件資料擷取系統 V1 (Document Extraction V1)  
 > **評估日期：** 2026-11-18  
 > **執行階段：** Phase 0 — Repo Discovery & Implementation Plan  
-> **依據規範：** `docs/Document_Extraction_V1_Implementation_Spec.md`
+> **依據規範：** `docs/specs/Document_Extraction_V1_Implementation_Spec.md`
 
 ---
 

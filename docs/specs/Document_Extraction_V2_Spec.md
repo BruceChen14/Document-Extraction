@@ -8,10 +8,10 @@
 > 2. 不同業務類型（如 `SI`、`DG`、`OOG`）實務上**不會混裝在同一份文件或同一封信件中**，分類與處理以單一案件為主（僅需處理「正文為簡短轉寄語、實際內容在附件」的常見郵件情境）。
 >
 > **關聯文件：**
-> - V1 基準規格：`docs/Document_Extraction_V1_Implementation_Spec.md`
-> - Domain-native Core 規格：`docs/Domain_Native_AI_Core_Spec.md`
-> - 模型特化研究規格：`docs/Domain_Model_Research_Spec.md`
-> - V2 分階段開發計畫：`docs/V2_IMPLEMENTATION_PLAN.md`
+> - V1 基準規格：`docs/specs/Document_Extraction_V1_Implementation_Spec.md`
+> - Domain-native Core 規格：`docs/specs/Domain_Native_AI_Core_Spec.md`
+> - 模型特化研究規格：`docs/specs/Domain_Model_Research_Spec.md`
+> - V2 分階段開發計畫：`docs/plans/V2_IMPLEMENTATION_PLAN.md`
 
 ---
 

@@ -1,5 +1,5 @@
 # Phase V2-6 QLoRA Multi-Task SFT Training Config Template
-# Compatible with LLaMA-Factory / Unsloth workflows (ref: docs/Domain_Model_Research_Spec.md)
+# Compatible with LLaMA-Factory / Unsloth workflows (ref: docs/specs/Domain_Model_Research_Spec.md)
 
 model_name_or_path: Qwen/Qwen2.5-7B-Instruct
 stage: sft
