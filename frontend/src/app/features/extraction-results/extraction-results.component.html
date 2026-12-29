@@ -45,6 +45,16 @@
         Extracted Only
       </label>
 
+      <button
+        type="button"
+        class="btn btn-sm pk-filter-btn"
+        [class.active]="onlyMultiModel()"
+        (click)="toggleMultiModelFilter()"
+        title="Show documents with multi-model PK runs (Phi-4-mini v3 vs Qwen2.5-3B v3 vs llama3.1)"
+      >
+        ⚖ Multi-Model PK
+      </button>
+
       <button type="button" class="btn btn-primary btn-sm" (click)="loadList(false)" [disabled]="listLoading()">
         ↻ Refresh
       </button>
@@ -126,6 +136,17 @@
                 <span class="chip">{{ item.templateGroup }}</span>
               }
             </div>
+
+            @if ((item.modelRuns?.length ?? 0) > 0) {
+              <div class="pk-mini-row">
+                @for (mr of item.modelRuns!; track mr.modelProfileId) {
+                  <span class="pk-mini-pill" [class.pk-fail]="!mr.success">
+                    {{ shortModelLabel(mr.modelProfileId) }}:
+                    <strong>{{ mr.success ? formatF1(mr.leafNormF1) : (mr.errorCode || 'ERR') }}</strong>
+                  </span>
+                }
+              </div>
+            }
 
             @if (getPreviewEntries(item).length > 0) {
               <div class="preview-kv">
@@ -272,6 +293,16 @@
           <!-- Mode Tabs & Display Toggles -->
           <div class="mode-toolbar">
             <div class="mode-tabs">
+              @if (savedModelRuns().length > 0) {
+                <button
+                  type="button"
+                  class="mode-tab mode-tab-compare"
+                  [class.active]="viewMode() === 'compare'"
+                  (click)="viewMode.set('compare')"
+                >
+                  ⚖ Model Compare ({{ savedModelRuns().length }})
+                </button>
+              }
               <button
                 type="button"
                 class="mode-tab"
@@ -314,10 +345,17 @@
             </div>
 
             <div class="display-toggles">
-              <label class="toggle-check">
-                <input type="checkbox" [ngModel]="showAllDdlColumns()" (ngModelChange)="showAllDdlColumns.set($event)" />
-                All DDL Cols
-              </label>
+              @if (viewMode() === 'compare') {
+                <label class="toggle-check">
+                  <input type="checkbox" [ngModel]="onlyCompareDiffs()" (ngModelChange)="onlyCompareDiffs.set($event)" />
+                  Diff Only
+                </label>
+              } @else {
+                <label class="toggle-check">
+                  <input type="checkbox" [ngModel]="showAllDdlColumns()" (ngModelChange)="showAllDdlColumns.set($event)" />
+                  All DDL Cols
+                </label>
+              }
               <label class="toggle-check">
                 <input type="checkbox" [ngModel]="hideEmptyColumns()" (ngModelChange)="hideEmptyColumns.set($event)" />
                 Hide Empty
@@ -326,13 +364,15 @@
                 <input type="checkbox" [ngModel]="showEvidence()" (ngModelChange)="showEvidence.set($event)" />
                 Evidence
               </label>
-              <button
-                type="button"
-                class="btn btn-sm"
-                (click)="childLayout.set(childLayout() === 'grid' ? 'cards' : 'grid')"
-              >
-                {{ childLayout() === 'grid' ? '☰ Card View' : '▦ Table Grid' }}
-              </button>
+              @if (viewMode() !== 'compare') {
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  (click)="childLayout.set(childLayout() === 'grid' ? 'cards' : 'grid')"
+                >
+                  {{ childLayout() === 'grid' ? '☰ Card View' : '▦ Table Grid' }}
+                </button>
+              }
               <button
                 type="button"
                 class="btn btn-sm"
@@ -345,6 +385,126 @@
           </div>
         </div>
 
+        <!-- MODE: MULTI-MODEL SIDE-BY-SIDE COMPARISON -->
+        @if (viewMode() === 'compare' && savedModelRuns().length > 0) {
+          <div class="scoreboard-grid">
+            @for (run of savedModelRuns(); track run.modelProfileId) {
+              <div class="card score-card" [class.score-fail]="!run.success">
+                <div class="score-head">
+                  <strong>{{ shortModelLabel(run.modelProfileId) }}</strong>
+                  <span class="badge" [class.badge-status-DISPATCHED]="run.success" [class.badge-status-PROCESSING_FAILED]="!run.success">
+                    {{ run.success ? (run.leafNormF1 != null ? 'F1 ' + formatF1(run.leafNormF1) : 'OK') : (run.errorCode || 'FAILED') }}
+                  </span>
+                </div>
+                <div class="score-sub mono">{{ run.modelName || run.modelProfileId }}</div>
+                <div class="score-metrics mono">
+                  <span>⏱ {{ (run.durationMs / 1000).toFixed(1) }}s</span>
+                  @if (run.promptTokens != null) {
+                    <span>🔤 {{ run.promptTokens }}→{{ run.completionTokens ?? 0 }}</span>
+                  }
+                  <span>⚠ {{ run.blockingErrorCount }} err</span>
+                </div>
+              </div>
+            }
+          </div>
+
+          @for (sec of compareSections(); track sec.tableName) {
+            <div class="card table-section">
+              <div class="table-section-header">
+                <div class="tbl-title-group">
+                  <span class="role-badge" [class.role-header]="sec.role === 'HEADER'" [class.role-child]="sec.role === 'CHILD'">
+                    {{ sec.role }}
+                  </span>
+                  <strong class="mono tbl-name">{{ sec.tableName }}</strong>
+                  <span class="count-pill">{{ sec.rows.length }} field row(s)</span>
+                </div>
+                <div class="cmp-legend">
+                  <span class="lg-chip lg-ok">✅ Match GT</span>
+                  <span class="lg-chip lg-miss">❌ Diff / Missed</span>
+                  <span class="lg-chip lg-extra">🟡 Extra</span>
+                </div>
+              </div>
+
+              @if (sec.rows.length === 0) {
+                <div class="empty-table-msg">
+                  {{ onlyCompareDiffs() ? '✓ All models match Ground Truth on every column in this table.' : 'No populated columns in this table.' }}
+                </div>
+              } @else {
+                <div class="grid-scroll">
+                  <table class="sql-grid cmp-table">
+                    <thead>
+                      <tr>
+                        @if (sec.role === 'CHILD') {
+                          <th class="sticky-idx">#</th>
+                        }
+                        <th>SQL Column</th>
+                        <th>Field Label</th>
+                        <th class="gt-col-head">Verified GT (基準答案)</th>
+                        @for (run of savedModelRuns(); track run.modelProfileId) {
+                          <th class="model-col-head">
+                            <div>{{ shortModelLabel(run.modelProfileId) }}</div>
+                            <div class="th-col-sub mono">
+                              {{ run.success ? (run.leafNormF1 != null ? formatF1(run.leafNormF1) + ' · ' : '') + (run.durationMs / 1000).toFixed(1) + 's' : (run.errorCode || 'FAILED') }}
+                            </div>
+                          </th>
+                        }
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (r of sec.rows; track r.rowIndex + ':' + r.columnName) {
+                        <tr>
+                          @if (sec.role === 'CHILD') {
+                            <td class="sticky-idx mono">{{ r.rowIndex }}</td>
+                          }
+                          <td class="mono col-name-cell">
+                            <strong>{{ r.columnName }}</strong>
+                            @if (r.required) { <span class="col-tag tag-req">*</span> }
+                          </td>
+                          <td class="label-cell">{{ r.label }}</td>
+                          <td class="gt-cell">
+                            @if (r.gtValue) {
+                              <span class="cell-value">{{ r.gtValue }}</span>
+                            } @else {
+                              <span class="empty-val">—</span>
+                            }
+                          </td>
+                          @for (run of savedModelRuns(); track run.modelProfileId) {
+                            @let mc = r.cellsByProfile[run.modelProfileId];
+                            <td
+                              [class.cmp-match]="mc?.status === 'match'"
+                              [class.cmp-miss]="mc?.status === 'miss'"
+                              [class.cmp-extra]="mc?.status === 'extra'"
+                              [class.empty-val]="mc?.status === 'empty'"
+                            >
+                              <div class="cell-value">
+                                @if (mc?.status === 'match') { <span class="cmp-icon">✅</span> }
+                                @else if (mc?.status === 'miss') { <span class="cmp-icon">❌</span> }
+                                @else if (mc?.status === 'extra') { <span class="cmp-icon">🟡</span> }
+                                {{ mc?.value || '—' }}
+                              </div>
+                              @if (showEvidence() && (mc?.evidence?.length ?? 0) > 0) {
+                                <div class="grid-ev-row">
+                                  @for (ev of mc!.evidence; track $index) {
+                                    <button
+                                      type="button"
+                                      class="ev-mini"
+                                      (click)="focusCellEvidence(ev, $event)"
+                                      [title]="(ev.blockId || '') + ': ' + (ev.quote || '')"
+                                    >{{ ev.blockId || 'ev' }}</button>
+                                  }
+                                </div>
+                              }
+                            </td>
+                          }
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              }
+            </div>
+          }
+        } @else {
         <!-- TABLE SECTIONS (Strictly rendered from DDL / spec.json Table Column Definitions) -->
         @for (table of activeTables(); track table.tableName) {
           @let visCols = getVisibleColumns(table);
@@ -642,6 +802,7 @@
               }
             }
           </div>
+        }
         }
 
         <!-- Recent Model Execution History -->

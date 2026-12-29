@@ -114,6 +114,7 @@ builder.Services.AddScoped<DatasetExportService>();
 
 // Configure Table-Driven Model Extraction Results Viewer Service
 builder.Services.AddSingleton<ITableMetadataReader, SqliteTableMetadataReader>();
+builder.Services.AddSingleton<IModelExtractionRunStore, SqliteModelExtractionRunStore>();
 builder.Services.AddScoped<ExtractionResultViewService>();
 
 // Configure Phase V2-1 / V2-3 Domain-native Core (Task Registry, Model Registry, Task Runtime)

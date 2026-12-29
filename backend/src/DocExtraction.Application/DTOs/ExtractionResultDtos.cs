@@ -36,6 +36,42 @@ public sealed class ExtractionResultSummaryDto
     public int WarningCount { get; set; }
     public Dictionary<string, string?> HeaderPreview { get; set; } = new();
     public Dictionary<string, int> ChildCounts { get; set; } = new();
+    public List<ModelRunSummaryDto> ModelRuns { get; set; } = new();
+}
+
+public sealed class ModelRunSummaryDto
+{
+    public string ModelProfileId { get; set; } = string.Empty;
+    public string? ModelName { get; set; }
+    public string? InferenceMode { get; set; }
+    public long DurationMs { get; set; }
+    public int? PromptTokens { get; set; }
+    public int? CompletionTokens { get; set; }
+    public double? LeafNormF1 { get; set; }
+    public int BlockingErrorCount { get; set; }
+    public int WarningCount { get; set; }
+    public bool Success { get; set; }
+    public string? ErrorCode { get; set; }
+    public string? SourceTag { get; set; }
+    public DateTime CreatedAt { get; set; }
+}
+
+public sealed class ModelRunTableResultDto
+{
+    public string ModelProfileId { get; set; } = string.Empty;
+    public string? ModelName { get; set; }
+    public string? InferenceMode { get; set; }
+    public long DurationMs { get; set; }
+    public int? PromptTokens { get; set; }
+    public int? CompletionTokens { get; set; }
+    public double? LeafNormF1 { get; set; }
+    public int BlockingErrorCount { get; set; }
+    public int WarningCount { get; set; }
+    public bool Success { get; set; }
+    public string? ErrorCode { get; set; }
+    public string? SourceTag { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public List<TableResultSectionDto> Tables { get; set; } = new();
 }
 
 public sealed class TableDrivenExtractionResultResponse
@@ -63,6 +99,7 @@ public sealed class TableDrivenExtractionResultResponse
     public string? ProjectedHeaderPk { get; set; }
     public List<ValidationIssue> ValidationIssues { get; set; } = new();
     public List<TableResultSectionDto> Tables { get; set; } = new();
+    public List<ModelRunTableResultDto> ModelRuns { get; set; } = new();
     public List<TaskExecutionBriefDto> TaskExecutions { get; set; } = new();
     public JsonElement? Representation { get; set; }
 }

@@ -73,6 +73,7 @@ export class ApiService {
     modelProfileId?: string;
     search?: string;
     onlyWithResults?: boolean;
+    onlyMultiModel?: boolean;
     page?: number;
     pageSize?: number;
   }): Observable<ExtractionResultListResponse> {
@@ -83,6 +84,9 @@ export class ApiService {
     if (filters?.search?.trim()) params = params.set('search', filters.search.trim());
     if (filters?.onlyWithResults !== undefined) {
       params = params.set('onlyWithResults', String(filters.onlyWithResults));
+    }
+    if (filters?.onlyMultiModel) {
+      params = params.set('onlyMultiModel', 'true');
     }
     if (filters?.page) params = params.set('page', filters.page.toString());
     if (filters?.pageSize) params = params.set('pageSize', filters.pageSize.toString());

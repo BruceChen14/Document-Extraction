@@ -29,6 +29,7 @@ public sealed class ExtractionResultsController : ControllerBase
         [FromQuery] string? modelProfileId = null,
         [FromQuery] string? search = null,
         [FromQuery] bool onlyWithResults = false,
+        [FromQuery] bool onlyMultiModel = false,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 30,
         CancellationToken cancellationToken = default)
@@ -39,6 +40,7 @@ public sealed class ExtractionResultsController : ControllerBase
             modelProfileId,
             search,
             onlyWithResults,
+            onlyMultiModel,
             page,
             pageSize,
             cancellationToken);

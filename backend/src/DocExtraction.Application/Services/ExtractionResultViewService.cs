@@ -26,6 +26,7 @@ public sealed class ExtractionResultViewService
     private readonly ITaskExecutionRepository _taskExecutionRepository;
     private readonly IFileStorageService _fileStorageService;
     private readonly ITableMetadataReader _tableMetadataReader;
+    private readonly IModelExtractionRunStore _modelRunStore;
     private readonly ITaskRuntime _taskRuntime;
 
     public ExtractionResultViewService(
@@ -35,6 +36,7 @@ public sealed class ExtractionResultViewService
         ITaskExecutionRepository taskExecutionRepository,
         IFileStorageService fileStorageService,
         ITableMetadataReader tableMetadataReader,
+        IModelExtractionRunStore modelRunStore,
         ITaskRuntime taskRuntime)
     {
         _documentRepository = documentRepository;
@@ -43,6 +45,7 @@ public sealed class ExtractionResultViewService
         _taskExecutionRepository = taskExecutionRepository;
         _fileStorageService = fileStorageService;
         _tableMetadataReader = tableMetadataReader;
+        _modelRunStore = modelRunStore;
         _taskRuntime = taskRuntime;
     }
 
@@ -52,6 +55,7 @@ public sealed class ExtractionResultViewService
         string? modelProfileId = null,
         string? search = null,
         bool onlyWithResults = false,
+        bool onlyMultiModel = false,
         int page = 1,
         int pageSize = 30,
         CancellationToken cancellationToken = default)
@@ -68,12 +72,16 @@ public sealed class ExtractionResultViewService
             pageSize: 1000,
             cancellationToken: cancellationToken);
 
-        var links = await _projectionLinkRepository.GetByDocIdsAsync(
-            allDocs.Select(d => d.DocId),
-            cancellationToken);
+        var docIds = allDocs.Select(d => d.DocId).ToList();
+        var links = await _projectionLinkRepository.GetByDocIdsAsync(docIds, cancellationToken);
         var linkByDoc = links
             .GroupBy(l => l.DocId, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.UpdatedAt).First(), StringComparer.Ordinal);
+
+        var allModelRuns = await _modelRunStore.GetSummariesByDocIdsAsync(docIds, cancellationToken);
+        var runsByDoc = allModelRuns
+            .GroupBy(r => r.DocId, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
 
         var filtered = new List<ExtractionResultSummaryDto>();
         var searchNorm = string.IsNullOrWhiteSpace(search) ? null : search.Trim();
@@ -85,8 +93,15 @@ public sealed class ExtractionResultViewService
             var hasFinal = !string.IsNullOrWhiteSpace(doc.FinalJson) || !string.IsNullOrWhiteSpace(doc.VerifiedExtractionJson);
             linkByDoc.TryGetValue(doc.DocId, out var link);
             var hasProjected = link != null;
+            runsByDoc.TryGetValue(doc.DocId, out var docRuns);
+            docRuns ??= new List<ModelExtractionRunRecord>();
 
-            if (onlyWithResults && !hasDraft && !hasFinal && !hasProjected)
+            if (onlyWithResults && !hasDraft && !hasFinal && !hasProjected && docRuns.Count == 0)
+            {
+                continue;
+            }
+
+            if (onlyMultiModel && docRuns.Count == 0)
             {
                 continue;
             }
@@ -95,7 +110,10 @@ public sealed class ExtractionResultViewService
             {
                 var matchesProfile =
                     string.Equals(doc.ModelProfileId, profileNorm, StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(doc.ModelName, profileNorm, StringComparison.OrdinalIgnoreCase);
+                    string.Equals(doc.ModelName, profileNorm, StringComparison.OrdinalIgnoreCase) ||
+                    docRuns.Any(r =>
+                        string.Equals(r.ModelProfileId, profileNorm, StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(r.ModelName, profileNorm, StringComparison.OrdinalIgnoreCase));
                 if (!matchesProfile)
                 {
                     continue;
@@ -117,6 +135,7 @@ public sealed class ExtractionResultViewService
                     ContainsIgnoreCase(doc.ModelName, searchNorm) ||
                     ContainsIgnoreCase(doc.ModelProfileId, searchNorm) ||
                     ContainsIgnoreCase(doc.TemplateGroup, searchNorm) ||
+                    docRuns.Any(r => ContainsIgnoreCase(r.ModelProfileId, searchNorm) || ContainsIgnoreCase(r.ModelName, searchNorm)) ||
                     headerPreview.Values.Any(v => ContainsIgnoreCase(v, searchNorm));
 
                 if (!matchesSearch)
@@ -149,8 +168,33 @@ public sealed class ExtractionResultViewService
                 BlockingErrorCount = issues.Count(i => i.Severity == ValidationSeverity.BLOCKING_ERROR),
                 WarningCount = issues.Count(i => i.Severity == ValidationSeverity.WARNING),
                 HeaderPreview = headerPreview,
-                ChildCounts = childCounts
+                ChildCounts = childCounts,
+                ModelRuns = docRuns.Select(r => new ModelRunSummaryDto
+                {
+                    ModelProfileId = r.ModelProfileId,
+                    ModelName = r.ModelName,
+                    InferenceMode = r.InferenceMode,
+                    DurationMs = r.DurationMs,
+                    PromptTokens = r.PromptTokens,
+                    CompletionTokens = r.CompletionTokens,
+                    LeafNormF1 = r.LeafNormF1,
+                    BlockingErrorCount = r.BlockingErrorCount,
+                    WarningCount = r.WarningCount,
+                    Success = r.Success,
+                    ErrorCode = r.ErrorCode,
+                    SourceTag = r.SourceTag,
+                    CreatedAt = r.CreatedAt
+                }).ToList()
             });
+        }
+
+        // Prioritize documents with saved multi-model runs first when onlyMultiModel is requested
+        if (onlyMultiModel)
+        {
+            filtered = filtered
+                .OrderByDescending(x => x.ModelRuns.Count)
+                .ThenByDescending(x => x.ReceivedAt)
+                .ToList();
         }
 
         var total = filtered.Count;
@@ -213,6 +257,43 @@ public sealed class ExtractionResultViewService
                 projectedHeaderPkDisplay)
             : new List<TableResultSectionDto>();
 
+        var savedRuns = await _modelRunStore.GetByDocIdAsync(doc.DocId, cancellationToken);
+        var modelRunDtos = new List<ModelRunTableResultDto>(savedRuns.Count);
+        foreach (var run in savedRuns)
+        {
+            var runIssues = ParseValidationIssues(run.ValidationIssuesJson);
+            var runTables = spec != null && !string.IsNullOrWhiteSpace(run.DraftJson)
+                ? BuildTableSections(
+                    spec,
+                    draftJson: run.DraftJson,
+                    verifiedExtractionJson: doc.VerifiedExtractionJson,
+                    finalJson: doc.FinalJson,
+                    issues: runIssues,
+                    ddlColumnsByTable: ddlColumnsByTable,
+                    projectedRowsByTable: new Dictionary<string, List<Dictionary<string, object?>>>(StringComparer.OrdinalIgnoreCase),
+                    docId: doc.DocId,
+                    projectedHeaderPk: projectedHeaderPkDisplay)
+                : new List<TableResultSectionDto>();
+
+            modelRunDtos.Add(new ModelRunTableResultDto
+            {
+                ModelProfileId = run.ModelProfileId,
+                ModelName = run.ModelName,
+                InferenceMode = run.InferenceMode,
+                DurationMs = run.DurationMs,
+                PromptTokens = run.PromptTokens,
+                CompletionTokens = run.CompletionTokens,
+                LeafNormF1 = run.LeafNormF1,
+                BlockingErrorCount = run.BlockingErrorCount,
+                WarningCount = run.WarningCount,
+                Success = run.Success,
+                ErrorCode = run.ErrorCode,
+                SourceTag = run.SourceTag,
+                CreatedAt = run.CreatedAt,
+                Tables = runTables
+            });
+        }
+
         var executions = await _taskExecutionRepository.QueryAsync(
             docId: doc.DocId,
             taskId: null,
@@ -252,6 +333,7 @@ public sealed class ExtractionResultViewService
             ProjectedHeaderPk = projectedHeaderPkDisplay,
             ValidationIssues = issues,
             Tables = tables,
+            ModelRuns = modelRunDtos,
             TaskExecutions = executions.Select(e => new TaskExecutionBriefDto
             {
                 ExecutionId = e.ExecutionId,
@@ -352,6 +434,33 @@ public sealed class ExtractionResultViewService
                 projectedHeaderPk: null);
         }
 
+        var blockingCount = issues.Count(i => i.Severity == ValidationSeverity.BLOCKING_ERROR);
+        var warningCount = issues.Count(i => i.Severity == ValidationSeverity.WARNING);
+
+        // Persist every live dry-run so it stays available for side-by-side comparison
+        if (!string.IsNullOrWhiteSpace(execResult.ModelProfileId))
+        {
+            await _modelRunStore.UpsertAsync(new ModelExtractionRunRecord
+            {
+                DocId = doc.DocId,
+                TargetSchema = doc.TargetSchema,
+                ModelProfileId = execResult.ModelProfileId!,
+                ModelName = execResult.ResolvedModelName,
+                InferenceMode = execResult.InferenceMode,
+                DraftJson = draftJson,
+                ValidationIssuesJson = issues.Count > 0 ? JsonSerializer.Serialize(issues) : null,
+                DurationMs = execResult.DurationMs,
+                PromptTokens = execResult.PromptTokens,
+                CompletionTokens = execResult.CompletionTokens,
+                BlockingErrorCount = blockingCount,
+                WarningCount = warningCount,
+                Success = execResult.Success,
+                ErrorCode = execResult.ErrorCode,
+                SourceTag = "live_dry_run",
+                CreatedAt = DateTime.UtcNow
+            }, cancellationToken);
+        }
+
         return new DryRunTableExtractionResponse
         {
             DocId = doc.DocId,
@@ -364,8 +473,8 @@ public sealed class ExtractionResultViewService
             DurationMs = execResult.DurationMs,
             PromptTokens = execResult.PromptTokens,
             CompletionTokens = execResult.CompletionTokens,
-            BlockingErrorCount = issues.Count(i => i.Severity == ValidationSeverity.BLOCKING_ERROR),
-            WarningCount = issues.Count(i => i.Severity == ValidationSeverity.WARNING),
+            BlockingErrorCount = blockingCount,
+            WarningCount = warningCount,
             ErrorCode = execResult.ErrorCode,
             ErrorMessage = execResult.ErrorMessage,
             ValidationIssues = issues,

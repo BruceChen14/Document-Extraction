@@ -8,6 +8,7 @@ import {
   DryRunTableExtractionResponse,
   ExtractionResultSummary,
   ModelProfileDto,
+  ModelRunTableResult,
   SchemaSummaryItem,
   TableCell,
   TableCellEvidence,
@@ -20,7 +21,33 @@ import { EmailViewerComponent } from '../review-workspace/components/email-viewe
 import { StructuredBlockViewerComponent } from '../review-workspace/components/structured-block-viewer/structured-block-viewer.component';
 import { PdfViewerComponent } from '../review-workspace/components/pdf-viewer/pdf-viewer.component';
 
-export type ResultViewMode = 'model' | 'final' | 'db' | 'dryrun';
+export type ResultViewMode = 'compare' | 'model' | 'final' | 'db' | 'dryrun';
+
+export interface CompareRowItem {
+  rowIndex: number;
+  columnName: string;
+  label: string;
+  sqlType: string;
+  required: boolean;
+  gtValue: string | null;
+  hasAnyDiff: boolean;
+  cellsByProfile: Record<
+    string,
+    {
+      value: string | null;
+      status: 'match' | 'miss' | 'extra' | 'empty';
+      evidence: TableCellEvidence[];
+    }
+  >;
+}
+
+export interface CompareTableSection {
+  tableName: string;
+  role: 'HEADER' | 'CHILD';
+  displayLabel: string;
+  maxRowCount: number;
+  rows: CompareRowItem[];
+}
 
 @Component({
   selector: 'app-extraction-results',
@@ -62,6 +89,7 @@ export class ExtractionResultsComponent implements OnInit {
   selectedModelFilter = signal('');
   searchQuery = signal('');
   onlyWithResults = signal(true);
+  onlyMultiModel = signal(false);
 
   listLoading = signal(true);
   listError = signal<string | null>(null);
@@ -76,6 +104,7 @@ export class ExtractionResultsComponent implements OnInit {
 
   // View controls
   viewMode = signal<ResultViewMode>('model');
+  onlyCompareDiffs = signal(false);
   showAllDdlColumns = signal(false);
   hideEmptyColumns = signal(true);
   showEvidence = signal(true);
@@ -152,6 +181,106 @@ export class ExtractionResultsComponent implements OnInit {
     return [...seen];
   });
 
+  savedModelRuns = computed<ModelRunTableResult[]>(() => this.detail()?.modelRuns ?? []);
+
+  compareSections = computed<CompareTableSection[]>(() => {
+    const doc = this.detail();
+    const runs = this.savedModelRuns();
+    if (!doc || runs.length === 0) return [];
+
+    const onlyDiffs = this.onlyCompareDiffs();
+    const hideEmpty = this.hideEmptyColumns();
+    const sections: CompareTableSection[] = [];
+
+    for (const baseTable of doc.tables) {
+      const gtRows = baseTable.finalRows.length > 0 ? baseTable.finalRows : baseTable.modelRows;
+      const runTablesByProfile = new Map<string, TableResultSection>();
+      let maxRows = gtRows.length;
+
+      for (const run of runs) {
+        const matched = run.tables.find((t) => t.tableName === baseTable.tableName);
+        if (matched) {
+          runTablesByProfile.set(run.modelProfileId, matched);
+          if (matched.modelRows.length > maxRows) {
+            maxRows = matched.modelRows.length;
+          }
+        }
+      }
+
+      if (baseTable.role === 'HEADER' && maxRows === 0) {
+        maxRows = 1;
+      }
+
+      const mappedCols = baseTable.columns.filter((c) => c.isMapped && !!c.fieldKey);
+      const rows: CompareRowItem[] = [];
+
+      for (let rIdx = 0; rIdx < maxRows; rIdx++) {
+        const gtRow = gtRows[rIdx];
+        for (const col of mappedCols) {
+          const gtVal = gtRow?.cells[col.columnName]?.value ?? null;
+          const gtNorm = this.normCompareVal(gtVal);
+
+          const cellsByProfile: CompareRowItem['cellsByProfile'] = {};
+          let anyNonEmpty = gtNorm !== '';
+          let anyDiff = false;
+
+          for (const run of runs) {
+            const rTable = runTablesByProfile.get(run.modelProfileId);
+            const rCell = rTable?.modelRows[rIdx]?.cells[col.columnName];
+            const mVal = rCell?.value ?? null;
+            const mNorm = this.normCompareVal(mVal);
+            if (mNorm !== '') anyNonEmpty = true;
+
+            let status: 'match' | 'miss' | 'extra' | 'empty';
+            if (gtNorm === '' && mNorm === '') {
+              status = 'empty';
+            } else if (gtNorm !== '' && mNorm === gtNorm) {
+              status = 'match';
+            } else if (gtNorm === '' && mNorm !== '') {
+              status = 'extra';
+              anyDiff = true;
+            } else {
+              status = 'miss';
+              anyDiff = true;
+            }
+
+            cellsByProfile[run.modelProfileId] = {
+              value: mVal,
+              status,
+              evidence: rCell?.evidence ?? [],
+            };
+          }
+
+          if (hideEmpty && !anyNonEmpty) continue;
+          if (onlyDiffs && !anyDiff) continue;
+
+          rows.push({
+            rowIndex: rIdx + 1,
+            columnName: col.columnName,
+            label: col.label,
+            sqlType: col.sqlType,
+            required: col.required,
+            gtValue: gtVal,
+            hasAnyDiff: anyDiff,
+            cellsByProfile,
+          });
+        }
+      }
+
+      if (rows.length > 0 || !hideEmpty) {
+        sections.push({
+          tableName: baseTable.tableName,
+          role: baseTable.role,
+          displayLabel: baseTable.displayLabel,
+          maxRowCount: maxRows,
+          rows,
+        });
+      }
+    }
+
+    return sections;
+  });
+
   private initialized = false;
 
   constructor() {
@@ -209,6 +338,7 @@ export class ExtractionResultsComponent implements OnInit {
         modelProfileId: this.selectedModelFilter() || undefined,
         search: this.searchQuery() || undefined,
         onlyWithResults: this.onlyWithResults(),
+        onlyMultiModel: this.onlyMultiModel(),
         page: 1,
         pageSize: 100,
       })
@@ -253,7 +383,9 @@ export class ExtractionResultsComponent implements OnInit {
         this.detailLoading.set(false);
 
         // Pick best default tab depending on available data
-        if (res.hasDraft) {
+        if ((res.modelRuns?.length ?? 0) > 0) {
+          this.viewMode.set('compare');
+        } else if (res.hasDraft) {
           this.viewMode.set('model');
         } else if (res.hasFinal) {
           this.viewMode.set('final');
@@ -293,7 +425,14 @@ export class ExtractionResultsComponent implements OnInit {
         this.dryRunning.set(false);
         this.dryRunResult.set(res);
         if (res.success) {
-          this.viewMode.set('dryrun');
+          // Reload detail so persisted run also appears inside Model Compare tab
+          this.api.getExtractionResultDetail(docId, true).subscribe({
+            next: (updated) => {
+              this.detail.set(updated);
+              this.viewMode.set('compare');
+            },
+            error: () => this.viewMode.set('dryrun'),
+          });
         } else {
           this.dryRunError.set(
             `${res.errorCode || 'DRY_RUN_FAILED'}: ${res.errorMessage || 'Model inference failed.'}`
@@ -307,6 +446,31 @@ export class ExtractionResultsComponent implements OnInit {
         );
       },
     });
+  }
+
+  toggleMultiModelFilter(): void {
+    this.onlyMultiModel.set(!this.onlyMultiModel());
+    this.selectedDocId.set(null);
+    this.loadList(true);
+  }
+
+  shortModelLabel(profileId: string): string {
+    if (profileId.includes('phi4mini-v3')) return 'Phi-4-mini v3';
+    if (profileId.includes('qwen3b-v3')) return 'Qwen2.5-3B v3';
+    if (profileId.includes('qwen3b-v2')) return 'Qwen2.5-3B v2';
+    if (profileId.includes('phi4mini-v2')) return 'Phi-4-mini v2';
+    if (profileId.includes('llama31')) return 'llama3.1 (1-shot)';
+    return profileId;
+  }
+
+  formatF1(f1: number | null | undefined): string {
+    if (f1 === null || f1 === undefined) return '—';
+    return `${(f1 * 100).toFixed(1)}%`;
+  }
+
+  private normCompareVal(val: string | null | undefined): string {
+    if (!val) return '';
+    return val.trim().replace(/\s+/g, ' ').toUpperCase();
   }
 
   reconnectFromBanner(): void {

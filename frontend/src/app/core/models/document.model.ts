@@ -439,6 +439,26 @@ export interface ModelListResponse {
   profiles: ModelProfileDto[];
 }
 
+export interface ModelRunSummary {
+  modelProfileId: string;
+  modelName?: string | null;
+  inferenceMode?: string | null;
+  durationMs: number;
+  promptTokens?: number | null;
+  completionTokens?: number | null;
+  leafNormF1?: number | null;
+  blockingErrorCount: number;
+  warningCount: number;
+  success: boolean;
+  errorCode?: string | null;
+  sourceTag?: string | null;
+  createdAt: string;
+}
+
+export interface ModelRunTableResult extends ModelRunSummary {
+  tables: TableResultSection[];
+}
+
 export interface ExtractionResultSummary {
   docId: string;
   originalFilename?: string | null;
@@ -463,6 +483,7 @@ export interface ExtractionResultSummary {
   warningCount: number;
   headerPreview: Record<string, string | null>;
   childCounts: Record<string, number>;
+  modelRuns?: ModelRunSummary[];
 }
 
 export interface ExtractionResultListResponse {
@@ -571,6 +592,7 @@ export interface TableDrivenExtractionResult {
   projectedHeaderPk?: string | null;
   validationIssues: ValidationIssue[];
   tables: TableResultSection[];
+  modelRuns?: ModelRunTableResult[];
   taskExecutions: TaskExecutionBrief[];
   representation?: DocumentRepresentation | null;
 }
