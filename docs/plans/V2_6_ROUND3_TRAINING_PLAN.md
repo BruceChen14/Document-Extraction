@@ -136,7 +136,7 @@
 | 推論通道 | Ollama (`:11434`, `format=null`) | 本機 PyTorch HF Server (`:11435`) | Ollama (`:11434`) |
 | 容錯備份 | **每 30 分鐘自動存 Checkpoint**（`save_every_minutes: 30`）＋每 Epoch 評估＋斷點續訓 | 同左（每 30 分鐘自動存 Checkpoint＋斷點續訓） | — |
 
-- [ ] **Stage 4 完成報告**：撰寫雙模型訓練收斂曲線（`train_loss` / `eval_loss`、耗時、最佳 Epoch、Checkpoint 備份紀錄）並 `git push` 至 GitHub 待檢閱。
+- [x] **Stage 4 完成報告**：撰寫雙模型訓練收斂曲線（[`stage_4_training.md`](../reports/dg_request_v1/round3/stage_4_training.md)，含 `train_loss` / `eval_loss`、耗時、最佳 Epoch、Checkpoint 備份紀錄）並 `git push` 至 GitHub 待檢閱。
 
 ---
 
