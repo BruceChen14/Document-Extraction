@@ -77,6 +77,7 @@ class LazyHFModelRuntime:
             "device_map": "auto",
             "dtype": compute_dtype,
             "attn_implementation": "sdpa",
+            "use_kernels": False,
         }
         if self.load_in_4bit and torch.cuda.is_available():
             load_kwargs["quantization_config"] = BitsAndBytesConfig(

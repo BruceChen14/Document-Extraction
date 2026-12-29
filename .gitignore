@@ -33,6 +33,7 @@ training/reports/snapshots_*/
 training/reports/*_tables.md
 training/reports/*_v2.json
 training/reports/*_v3*.json
+training/reports/*_r3_*.json
 training/reports/*_recomputed*.json
 *.db
 *.db-shm

@@ -153,7 +153,7 @@
 | False Auto-Approval Rate | **0.0%**（安全底線） |
 | 平均推論耗時 | **< 25 秒 / 封** |
 
-- [ ] **Stage 5 完成報告**：撰寫 Round 3 三模型最終 PK 成績單（含 Round 2 → Round 3 跨輪進步對比、誤差分析與上線建議）並 `git push` 至 GitHub 待檢閱。
+- [x] **Stage 5 完成報告**：撰寫 Round 3 三模型最終 PK 成績單（[`stage_5_benchmark_pk.md`](../reports/dg_request_v1/round3/stage_5_benchmark_pk.md)，含 Round 2 → Round 3 跨輪進步對比、誤差分析與上線建議）並 `git push` 至 GitHub 待檢閱。
 
 ### 5.2 達標後下一步（V2-6 後續）
 1. 將勝出模型於 `config/models/model_registry.json` 升格為 `ACTIVE`。
