@@ -1,0 +1,705 @@
+<div class="results-page">
+  <!-- Top Filter Bar -->
+  <div class="card filter-toolbar">
+    <div class="toolbar-title">
+      <h2>Model Extraction Results</h2>
+      <span class="subtitle">Table-column view driven by schema DDL &amp; spec definitions</span>
+    </div>
+
+    <div class="filter-controls">
+      <select [ngModel]="selectedSchema()" (ngModelChange)="selectedSchema.set($event); loadList(false)" aria-label="Filter by schema">
+        <option value="">All Schemas</option>
+        @for (s of schemas(); track s.targetSchema) {
+          <option [value]="s.targetSchema">{{ s.targetSchema }} ({{ s.displayName }})</option>
+        }
+      </select>
+
+      <select [ngModel]="selectedStatus()" (ngModelChange)="selectedStatus.set($event); loadList(false)" aria-label="Filter by status">
+        @for (st of statusOptions; track st) {
+          <option [value]="st">{{ st || 'All Statuses' }}</option>
+        }
+      </select>
+
+      <select [ngModel]="selectedModelFilter()" (ngModelChange)="selectedModelFilter.set($event); loadList(false)" aria-label="Filter by model profile">
+        <option value="">All Models</option>
+        @for (m of allModels(); track m.profileId) {
+          <option [value]="m.profileId">{{ m.profileId }} ({{ m.modelName }})</option>
+        }
+      </select>
+
+      <input
+        type="text"
+        class="search-input"
+        placeholder="Search Doc ID, Filename, Booking Ref..."
+        [ngModel]="searchQuery()"
+        (ngModelChange)="searchQuery.set($event)"
+        (keyup.enter)="loadList(false)"
+      />
+
+      <label class="toggle-check">
+        <input
+          type="checkbox"
+          [ngModel]="onlyWithResults()"
+          (ngModelChange)="onlyWithResults.set($event); loadList(false)"
+        />
+        Extracted Only
+      </label>
+
+      <button type="button" class="btn btn-primary btn-sm" (click)="loadList(false)" [disabled]="listLoading()">
+        ↻ Refresh
+      </button>
+    </div>
+  </div>
+
+  <!-- Disconnected / Offline PC Backend Helper -->
+  @if (listError(); as err) {
+    <div class="card offline-banner">
+      <div class="offline-head">
+        <strong>⚠ Cannot Reach Local PC Backend</strong>
+        <span class="mono">{{ err }}</span>
+      </div>
+      <p class="offline-desc">
+        The frontend is hosted on GitHub Pages while the C# API &amp; LLM models remain on your PC.
+        Start the backend on your PC (<code>dotnet run --urls "http://127.0.0.1:5106"</code>), or paste your
+        <code>ngrok</code> / Cloudflare Tunnel HTTPS URL below:
+      </p>
+      <div class="offline-connect-row">
+        <input
+          type="text"
+          class="connect-input mono"
+          placeholder="http://127.0.0.1:5106 or https://xxxx.ngrok-free.app"
+          [ngModel]="quickBackendUrl()"
+          (ngModelChange)="quickBackendUrl.set($event)"
+          (keyup.enter)="reconnectFromBanner()"
+        />
+        <button type="button" class="btn btn-primary btn-sm" (click)="reconnectFromBanner()">
+          Connect &amp; Retry
+        </button>
+      </div>
+    </div>
+  }
+
+  <!-- Master-Detail Layout -->
+  <div class="master-detail" [class.with-source]="showSourcePane()">
+    <!-- LEFT SIDEBAR: Extracted Documents List -->
+    <aside class="card results-sidebar">
+      <div class="sidebar-header">
+        <strong>Documents ({{ totalCount() }})</strong>
+        @if (listLoading()) {
+          <span class="muted">Loading...</span>
+        }
+      </div>
+
+      <div class="sidebar-list">
+        @if (!listLoading() && results().length === 0) {
+          <div class="empty-box">No extracted documents match the current filters.</div>
+        }
+
+        @for (item of results(); track item.docId) {
+          <button
+            type="button"
+            class="doc-item"
+            [class.active]="selectedDocId() === item.docId"
+            (click)="selectDocument(item.docId)"
+          >
+            <div class="doc-item-top">
+              <span class="mono doc-id">{{ item.docId }}</span>
+              <span class="badge badge-status-{{ item.status }}">{{ item.status }}</span>
+            </div>
+
+            <div class="doc-filename" [title]="item.originalFilename || ''">
+              {{ item.originalFilename || '(Unnamed document)' }}
+            </div>
+
+            <div class="doc-meta-chips">
+              <span class="chip schema-chip">{{ item.targetSchema }}</span>
+              @if (item.modelProfileId || item.modelName) {
+                <span class="chip model-chip" [title]="item.modelName || ''">
+                  {{ item.modelProfileId || item.modelName }}
+                </span>
+              }
+              @if (item.templateGroup) {
+                <span class="chip">{{ item.templateGroup }}</span>
+              }
+            </div>
+
+            @if (getPreviewEntries(item).length > 0) {
+              <div class="preview-kv">
+                @for (kv of getPreviewEntries(item); track kv.col) {
+                  <span class="kv-pill">
+                    <span class="mono kv-col">{{ kv.col }}:</span> {{ kv.val }}
+                  </span>
+                }
+              </div>
+            }
+
+            <div class="doc-item-footer">
+              <div class="source-flags">
+                <span class="dot-pill" [class.on]="item.hasDraft">Model</span>
+                <span class="dot-pill" [class.on]="item.hasFinal">Final</span>
+                <span class="dot-pill" [class.on]="item.hasProjectedTables">
+                  DB{{ item.projectedHeaderPk ? ' #' + item.projectedHeaderPk : '' }}
+                </span>
+              </div>
+              <div class="child-counts">
+                @for (cc of getChildCountEntries(item); track cc.key) {
+                  <span>{{ cc.key }}:{{ cc.count }}</span>
+                }
+              </div>
+            </div>
+          </button>
+        }
+      </div>
+    </aside>
+
+    <!-- CENTER WORKSPACE: Table-Column-Driven Results -->
+    <section class="results-main">
+      @if (detailLoading()) {
+        <div class="card empty-panel">Loading table-defined extraction results...</div>
+      } @else if (detailError(); as derr) {
+        <div class="card empty-panel err-text">⚠ {{ derr }}</div>
+      } @else if (detail(); as doc) {
+        <!-- Document & Model Summary Header -->
+        <div class="card doc-summary-card">
+          <div class="summary-top">
+            <div>
+              <div class="summary-title-row">
+                <strong class="mono">{{ doc.docId }}</strong>
+                <span class="badge badge-status-{{ doc.status }}">{{ doc.status }}</span>
+                <span class="chip schema-chip">{{ doc.targetSchema }} v{{ doc.schemaVersion }}</span>
+                @if (doc.headerTargetTable) {
+                  <span class="chip mono">
+                    Table: {{ doc.headerTargetTable }}{{ doc.projectedHeaderPk ? ' (PK=' + doc.projectedHeaderPk + ')' : '' }}
+                  </span>
+                }
+              </div>
+              <div class="summary-sub">
+                <span>File: <strong>{{ doc.originalFilename || '—' }}</strong></span>
+                @if (doc.modelName || doc.modelProfileId) {
+                  <span> · Model: <strong class="mono">{{ doc.modelProfileId || doc.modelName }}</strong></span>
+                }
+                @if (doc.inferenceMode) {
+                  <span> ({{ doc.inferenceMode }})</span>
+                }
+                @if (doc.templateGroup) {
+                  <span> · Template: <span class="mono">{{ doc.templateGroup }}</span></span>
+                }
+              </div>
+            </div>
+
+            <div class="summary-actions">
+              <button type="button" class="btn btn-sm" (click)="exportCurrentCsv()">⬇ CSV</button>
+              <button type="button" class="btn btn-sm" (click)="copyTableJson()">📋 JSON</button>
+              <a class="btn btn-sm" [routerLink]="['/reviews', doc.docId]">Review Workspace</a>
+              <a class="btn btn-sm" [routerLink]="['/documents', doc.docId]">Details</a>
+            </div>
+          </div>
+
+          @if (copyToast(); as msg) {
+            <div class="toast-inline">{{ msg }}</div>
+          }
+
+          <!-- Live Model Dry-Run Strip -->
+          <div class="dryrun-bar">
+            <div class="dryrun-left">
+              <span class="dryrun-label">🧪 Live Model Trial (PC Backend):</span>
+              <select
+                class="dryrun-select"
+                [ngModel]="selectedDryRunProfile()"
+                (ngModelChange)="selectedDryRunProfile.set($event)"
+                [disabled]="dryRunning()"
+              >
+                @for (m of applicableModelsForDoc(); track m.profileId) {
+                  <option [value]="m.profileId">
+                    {{ m.profileId }} — {{ m.modelName }} [{{ m.inferenceMode }}]
+                  </option>
+                }
+              </select>
+              <button
+                type="button"
+                class="btn btn-primary btn-sm"
+                (click)="runLiveDryRun()"
+                [disabled]="dryRunning() || !selectedDryRunProfile()"
+              >
+                @if (dryRunning()) {
+                  ⏳ Running on PC...
+                } @else {
+                  ▶ Run Model (Dry-Run)
+                }
+              </button>
+            </div>
+            @if (dryRunResult(); as dr) {
+              <div class="dryrun-metrics mono">
+                {{ dr.modelProfileId }} · {{ (dr.durationMs / 1000).toFixed(1) }}s
+                @if (dr.promptTokens != null) { · {{ dr.promptTokens }}→{{ dr.completionTokens ?? 0 }} tok }
+                · {{ dr.blockingErrorCount }} err / {{ dr.warningCount }} warn
+              </div>
+            }
+          </div>
+
+          @if (dryRunError(); as dryErr) {
+            <div class="inline-alert">⚠ {{ dryErr }}</div>
+          }
+
+          <!-- Mode Tabs & Display Toggles -->
+          <div class="mode-toolbar">
+            <div class="mode-tabs">
+              <button
+                type="button"
+                class="mode-tab"
+                [class.active]="viewMode() === 'model'"
+                (click)="viewMode.set('model')"
+              >
+                Model Draft
+                <span class="tab-dot" [class.ok]="doc.hasDraft"></span>
+              </button>
+              <button
+                type="button"
+                class="mode-tab"
+                [class.active]="viewMode() === 'final'"
+                (click)="viewMode.set('final')"
+              >
+                Verified / Final
+                @if (totalChangedCells() > 0) {
+                  <span class="diff-count">{{ totalChangedCells() }} diff</span>
+                }
+              </button>
+              <button
+                type="button"
+                class="mode-tab"
+                [class.active]="viewMode() === 'db'"
+                (click)="viewMode.set('db')"
+              >
+                Projected DB (SQLite)
+                <span class="tab-dot" [class.ok]="doc.hasProjectedTables"></span>
+              </button>
+              @if (dryRunResult()) {
+                <button
+                  type="button"
+                  class="mode-tab mode-tab-live"
+                  [class.active]="viewMode() === 'dryrun'"
+                  (click)="viewMode.set('dryrun')"
+                >
+                  ⚡ Live Dry-Run
+                </button>
+              }
+            </div>
+
+            <div class="display-toggles">
+              <label class="toggle-check">
+                <input type="checkbox" [ngModel]="showAllDdlColumns()" (ngModelChange)="showAllDdlColumns.set($event)" />
+                All DDL Cols
+              </label>
+              <label class="toggle-check">
+                <input type="checkbox" [ngModel]="hideEmptyColumns()" (ngModelChange)="hideEmptyColumns.set($event)" />
+                Hide Empty
+              </label>
+              <label class="toggle-check">
+                <input type="checkbox" [ngModel]="showEvidence()" (ngModelChange)="showEvidence.set($event)" />
+                Evidence
+              </label>
+              <button
+                type="button"
+                class="btn btn-sm"
+                (click)="childLayout.set(childLayout() === 'grid' ? 'cards' : 'grid')"
+              >
+                {{ childLayout() === 'grid' ? '☰ Card View' : '▦ Table Grid' }}
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm"
+                [class.btn-primary]="showSourcePane()"
+                (click)="showSourcePane.set(!showSourcePane())"
+              >
+                {{ showSourcePane() ? 'Hide Source' : '📄 View Source' }}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TABLE SECTIONS (Strictly rendered from DDL / spec.json Table Column Definitions) -->
+        @for (table of activeTables(); track table.tableName) {
+          @let visCols = getVisibleColumns(table);
+          @let rows = getRowsForTable(table);
+
+          <div class="card table-section">
+            <div class="table-section-header">
+              <div class="tbl-title-group">
+                <span class="role-badge" [class.role-header]="table.role === 'HEADER'" [class.role-child]="table.role === 'CHILD'">
+                  {{ table.role }}
+                </span>
+                <strong class="mono tbl-name">{{ table.tableName }}</strong>
+                <span class="tbl-label">{{ table.displayLabel }}</span>
+                <span class="count-pill">
+                  {{ viewMode() === 'db' ? table.projectedDbRows.length : rows.length }} row(s)
+                </span>
+                <span class="count-pill">
+                  {{ visCols.length }} / {{ table.columns.length }} cols
+                </span>
+              </div>
+
+              <button type="button" class="btn btn-sm" (click)="toggleDdlDrawer(table.tableName)">
+                {{ expandedDdlTables()[table.tableName] ? 'Hide DDL ▲' : 'DDL Columns ▾' }}
+              </button>
+            </div>
+
+            <!-- Collapsible DDL Column Dictionary -->
+            @if (expandedDdlTables()[table.tableName]) {
+              <div class="ddl-drawer">
+                <table class="ddl-table">
+                  <thead>
+                    <tr>
+                      <th>SQL Column</th>
+                      <th>SQL Type</th>
+                      <th>Keys / Role</th>
+                      <th>Spec Field Key</th>
+                      <th>Label</th>
+                      <th>Data Type</th>
+                      <th>Description</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (col of table.columns; track col.columnName) {
+                      <tr [class.unmapped-row]="!col.isMapped">
+                        <td class="mono"><strong>{{ col.columnName }}</strong></td>
+                        <td class="mono">{{ col.sqlType }}</td>
+                        <td>
+                          @if (col.isPrimaryKey) { <span class="col-tag tag-pk">PK</span> }
+                          @if (col.isForeignKey) { <span class="col-tag tag-fk">FK</span> }
+                          @if (col.isSequence) { <span class="col-tag tag-seq">SEQ</span> }
+                          @if (col.required) { <span class="col-tag tag-req">REQ</span> }
+                          @if (col.isConstant) { <span class="col-tag tag-const">CONST</span> }
+                          @if (!col.isMapped) { <span class="col-tag tag-unmapped">UNMAPPED</span> }
+                        </td>
+                        <td class="mono">{{ col.fieldKey || '—' }}</td>
+                        <td>{{ col.label }}</td>
+                        <td class="mono">{{ col.dataType }}</td>
+                        <td class="desc-col">{{ col.description || '—' }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+
+            <!-- MODE: PROJECTED DB (RAW SQLITE ROWS) -->
+            @if (viewMode() === 'db') {
+              @if (table.projectedDbRows.length === 0) {
+                <div class="empty-table-msg">
+                  No rows projected into <span class="mono">{{ table.tableName }}</span> yet (projected automatically after approval &amp; Outbox dispatch).
+                </div>
+              } @else {
+                <div class="grid-scroll">
+                  <table class="sql-grid">
+                    <thead>
+                      <tr>
+                        <th class="sticky-idx">#</th>
+                        @for (col of visCols; track col.columnName) {
+                          <th [title]="col.description || col.label">
+                            <div class="th-col-name mono">
+                              {{ col.columnName }}
+                              @if (col.isPrimaryKey) { <span class="col-tag tag-pk">PK</span> }
+                              @if (col.isForeignKey) { <span class="col-tag tag-fk">FK</span> }
+                            </div>
+                            <div class="th-col-sub">{{ col.label }} · {{ col.sqlType }}</div>
+                          </th>
+                        }
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (dbRow of table.projectedDbRows; track $index) {
+                        <tr>
+                          <td class="sticky-idx mono">{{ $index + 1 }}</td>
+                          @for (col of visCols; track col.columnName) {
+                            <td [class.empty-val]="getDbValue(dbRow, col.columnName) === '—'">
+                              <span class="cell-value">{{ getDbValue(dbRow, col.columnName) }}</span>
+                            </td>
+                          }
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              }
+            } @else {
+              <!-- MODE: MODEL DRAFT / VERIFIED FINAL / LIVE DRY-RUN -->
+              @if (rows.length === 0) {
+                <div class="empty-table-msg">
+                  No rows extracted for <span class="mono">{{ table.tableName }}</span> in {{ viewMode() }} view.
+                </div>
+              } @else if (table.role === 'HEADER') {
+                <!-- HEADER TABLE: Key-Value Column Definition Layout -->
+                @let hRow = rows[0];
+                <div class="grid-scroll">
+                  <table class="header-kv-table">
+                    <thead>
+                      <tr>
+                        <th>SQL Column</th>
+                        <th>Type</th>
+                        <th>Field Label</th>
+                        <th>Extracted Value</th>
+                        <th>Status / Origin</th>
+                        @if (showEvidence()) {
+                          <th>Evidence Quote</th>
+                        }
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (col of visCols; track col.columnName) {
+                        @let cell = getCell(hRow, col.columnName);
+                        <tr
+                          [class.row-error]="(cell?.issues?.length ?? 0) > 0"
+                          [class.row-diff]="cell?.changedFromModel"
+                          [class.row-empty]="!cell?.value"
+                        >
+                          <td class="mono col-name-cell">
+                            <strong>{{ col.columnName }}</strong>
+                            @if (col.isPrimaryKey) { <span class="col-tag tag-pk">PK</span> }
+                            @if (col.required) { <span class="col-tag tag-req">REQ</span> }
+                            @if (col.isConstant) { <span class="col-tag tag-const">CONST</span> }
+                          </td>
+                          <td class="mono type-cell">{{ col.sqlType }}</td>
+                          <td class="label-cell" [title]="col.description || ''">{{ col.label }}</td>
+                          <td class="val-cell">
+                            @if (cell?.value) {
+                              <span class="cell-value">{{ cell!.value }}</span>
+                            } @else {
+                              <span class="empty-val">(NOT_FOUND)</span>
+                            }
+                            @if (cell?.normalizedValue && cell!.normalizedValue !== cell!.value) {
+                              <div class="norm-hint">Norm: <strong>{{ cell!.normalizedValue }}</strong></div>
+                            }
+                            @if (cell?.changedFromModel) {
+                              <div class="diff-hint">Model was: <span class="mono">{{ cell!.modelValue || '(empty)' }}</span></div>
+                            }
+                            @for (iss of cell?.issues ?? []; track iss.errorCode + iss.message) {
+                              <div class="cell-issue">⚠ {{ iss.errorCode }}: {{ iss.message }}</div>
+                            }
+                          </td>
+                          <td class="status-cell">
+                            <span class="st-pill st-{{ cell?.status || 'NOT_FOUND' }}">{{ cell?.status || 'NOT_FOUND' }}</span>
+                            @if (cell?.origin === 'MANUAL') {
+                              <span class="badge badge-manual">MANUAL</span>
+                            }
+                          </td>
+                          @if (showEvidence()) {
+                            <td class="ev-cell">
+                              @for (ev of cell?.evidence ?? []; track $index) {
+                                <button
+                                  type="button"
+                                  class="ev-chip"
+                                  (click)="focusCellEvidence(ev, $event)"
+                                  title="Click to highlight in source document"
+                                >
+                                  <span class="mono">{{ ev.blockId || 'P' + (ev.page || 1) }}</span>
+                                  <span class="ev-q">"{{ ev.quote }}"</span>
+                                </button>
+                              }
+                            </td>
+                          }
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              } @else if (childLayout() === 'grid') {
+                <!-- CHILD TABLE: SQL-Column Grid Layout -->
+                <div class="grid-scroll">
+                  <table class="sql-grid">
+                    <thead>
+                      <tr>
+                        <th class="sticky-idx">#</th>
+                        @for (col of visCols; track col.columnName) {
+                          <th [title]="col.description || col.label">
+                            <div class="th-col-name mono">
+                              {{ col.columnName }}
+                              @if (col.required) { <span class="col-tag tag-req">*</span> }
+                              @if (col.isForeignKey) { <span class="col-tag tag-fk">FK</span> }
+                              @if (col.isSequence) { <span class="col-tag tag-seq">SEQ</span> }
+                            </div>
+                            <div class="th-col-sub">{{ col.label }} · {{ col.sqlType }}</div>
+                          </th>
+                        }
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (row of rows; track row.rowIndex) {
+                        <tr>
+                          <td class="sticky-idx mono">{{ row.rowIndex }}</td>
+                          @for (col of visCols; track col.columnName) {
+                            @let cell = getCell(row, col.columnName);
+                            <td
+                              [class.cell-error]="(cell?.issues?.length ?? 0) > 0"
+                              [class.cell-diff]="cell?.changedFromModel"
+                              [class.empty-val]="!cell?.value"
+                            >
+                              <div class="cell-value">
+                                {{ cell?.value || '—' }}
+                              </div>
+                              @if (cell?.normalizedValue && cell!.normalizedValue !== cell!.value) {
+                                <div class="norm-hint">→ {{ cell!.normalizedValue }}</div>
+                              }
+                              @if (cell?.changedFromModel) {
+                                <div class="diff-hint" [title]="'Original model value: ' + (cell!.modelValue || '(empty)')">
+                                  Δ {{ cell!.modelValue || '∅' }}
+                                </div>
+                              }
+                              @if (showEvidence() && (cell?.evidence?.length ?? 0) > 0) {
+                                <div class="grid-ev-row">
+                                  @for (ev of cell!.evidence; track $index) {
+                                    <button
+                                      type="button"
+                                      class="ev-mini"
+                                      (click)="focusCellEvidence(ev, $event)"
+                                      [title]="(ev.blockId || '') + ': ' + (ev.quote || '')"
+                                    >
+                                      {{ ev.blockId || 'ev' }}
+                                    </button>
+                                  }
+                                </div>
+                              }
+                              @for (iss of cell?.issues ?? []; track iss.errorCode + iss.message) {
+                                <div class="cell-issue" [title]="iss.message">⚠ {{ iss.errorCode }}</div>
+                              }
+                            </td>
+                          }
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              } @else {
+                <!-- CHILD TABLE: Vertical Card View (ideal for wide GOODS tables) -->
+                <div class="child-cards-wrap">
+                  @for (row of rows; track row.rowIndex) {
+                    <div class="child-row-card">
+                      <div class="child-row-card-head">
+                        <strong class="mono">{{ table.tableName }} #{{ row.rowIndex }}</strong>
+                      </div>
+                      <div class="card-kv-grid">
+                        @for (col of visCols; track col.columnName) {
+                          @let cell = getCell(row, col.columnName);
+                          <div
+                            class="card-kv-item"
+                            [class.cell-error]="(cell?.issues?.length ?? 0) > 0"
+                            [class.cell-diff]="cell?.changedFromModel"
+                          >
+                            <div class="card-kv-col mono">
+                              {{ col.columnName }}
+                              @if (col.required) { <span class="col-tag tag-req">*</span> }
+                            </div>
+                            <div class="card-kv-lbl">{{ col.label }}</div>
+                            <div class="card-kv-val" [class.empty-val]="!cell?.value">
+                              {{ cell?.value || '(NOT_FOUND)' }}
+                            </div>
+                            @if (cell?.changedFromModel) {
+                              <div class="diff-hint">Model: {{ cell!.modelValue || '∅' }}</div>
+                            }
+                            @if (showEvidence() && (cell?.evidence?.length ?? 0) > 0) {
+                              <button
+                                type="button"
+                                class="ev-chip"
+                                (click)="focusCellEvidence(cell!.evidence[0], $event)"
+                              >
+                                <span class="mono">{{ cell!.evidence[0].blockId || 'ev' }}</span>
+                                <span class="ev-q">"{{ cell!.evidence[0].quote }}"</span>
+                              </button>
+                            }
+                          </div>
+                        }
+                      </div>
+                    </div>
+                  }
+                </div>
+              }
+            }
+          </div>
+        }
+
+        <!-- Recent Model Execution History -->
+        @if (doc.taskExecutions.length > 0) {
+          <div class="card exec-card">
+            <div class="table-section-header">
+              <strong>Model Execution History ({{ doc.taskExecutions.length }})</strong>
+              <button type="button" class="btn btn-sm" (click)="showExecutions.set(!showExecutions())">
+                {{ showExecutions() ? 'Collapse ▲' : 'Expand ▾' }}
+              </button>
+            </div>
+            @if (showExecutions()) {
+              <div class="grid-scroll">
+                <table class="ddl-table">
+                  <thead>
+                    <tr>
+                      <th>Time</th>
+                      <th>Model Profile</th>
+                      <th>Model Name</th>
+                      <th>Mode</th>
+                      <th>Dry-Run</th>
+                      <th>Status</th>
+                      <th>Latency</th>
+                      <th>Tokens (In→Out)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (ex of doc.taskExecutions; track ex.executionId) {
+                      <tr>
+                        <td class="mono">{{ ex.createdAt | date:'yyyy-MM-dd HH:mm:ss' }}</td>
+                        <td class="mono">{{ ex.modelProfileId || '—' }}</td>
+                        <td class="mono">{{ ex.modelName || '—' }}</td>
+                        <td>{{ ex.inferenceMode || '—' }}</td>
+                        <td>{{ ex.isDryRun ? 'Yes' : 'No' }}</td>
+                        <td><span class="badge badge-status-{{ ex.status === 'SUCCEEDED' ? 'DISPATCHED' : 'PROCESSING_FAILED' }}">{{ ex.status }}</span></td>
+                        <td class="mono">{{ (ex.durationMs / 1000).toFixed(1) }}s</td>
+                        <td class="mono">{{ ex.promptTokens ?? '—' }} → {{ ex.completionTokens ?? '—' }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </div>
+        }
+      } @else {
+        <div class="card empty-panel">
+          Select a document from the left list to inspect its table-defined model extraction results.
+        </div>
+      }
+    </section>
+
+    <!-- RIGHT SPLIT PANE (OPTIONAL): Source Email / DOCX / PDF Viewer -->
+    @if (showSourcePane() && detail(); as doc) {
+      <aside class="card source-pane">
+        <div class="source-pane-head">
+          <strong>Source Document Preview ({{ doc.sourceType }})</strong>
+          <button type="button" class="btn btn-sm" (click)="showSourcePane.set(false)">✕</button>
+        </div>
+        <div class="source-pane-body">
+          @if (isEmailSource()) {
+            <app-email-viewer
+              [email]="doc.representation?.email ?? null"
+              [attachments]="[]"
+              [highlightedBlockIds]="highlightedBlockIds()"
+              [focusBlockRequest]="focusBlockRequest()"
+              [manualSelectFieldPath]="null"
+            ></app-email-viewer>
+          } @else if (isDocxSource()) {
+            <app-structured-block-viewer
+              [pages]="doc.representation?.pages ?? []"
+              sourceLabel="DOCX"
+              [highlightedBlockIds]="highlightedBlockIds()"
+              [manualSelectFieldPath]="null"
+            ></app-structured-block-viewer>
+          } @else {
+            <app-pdf-viewer
+              [pdfUrl]="activePdfUrl()"
+              [overlays]="[]"
+              [activeFieldPath]="null"
+              [targetPage]="null"
+              [manualSelectFieldPath]="null"
+            ></app-pdf-viewer>
+          }
+        </div>
+      </aside>
+    }
+  </div>
+</div>

@@ -2,6 +2,8 @@
   background: #0f172a;
   color: #f8fafc;
   border-bottom: 1px solid #1e293b;
+  position: relative;
+  z-index: 30;
 }
 
 .topbar-inner {
@@ -11,7 +13,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
+  flex-wrap: wrap;
+  gap: 14px;
 }
 
 .brand {
@@ -46,6 +49,7 @@
 
 .nav-links {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
@@ -67,11 +71,19 @@
   color: #fff;
 }
 
+.backend-controls {
+  position: relative;
+}
+
 .health-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 12px;
   font-weight: 600;
-  padding: 4px 10px;
+  padding: 5px 12px;
   border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   background: #1e293b;
   color: #94a3b8;
 }
@@ -79,15 +91,85 @@
 .health-pill.ok {
   background: rgba(21, 128, 61, 0.22);
   color: #86efac;
+  border-color: rgba(134, 239, 172, 0.35);
 }
 
 .health-pill.bad {
   background: rgba(185, 28, 28, 0.25);
   color: #fca5a5;
+  border-color: rgba(252, 165, 165, 0.35);
+}
+
+.endpoint-hint {
+  opacity: 0.85;
+}
+
+.connect-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  width: 360px;
+  max-width: 92vw;
+  padding: 14px;
+  color: var(--text-primary);
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.25);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.popover-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+}
+
+.close-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 14px;
+  padding: 2px 6px;
+}
+
+.popover-meta {
+  font-size: 11px;
+  color: var(--text-secondary);
+  word-break: break-all;
+}
+
+.popover-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.popover-input {
+  padding: 6px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.popover-presets,
+.popover-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.share-notice {
+  font-size: 11px;
+  color: var(--success);
+  font-weight: 600;
 }
 
 .page-shell {
   max-width: 100%;
   margin: 0 auto;
-  padding: 12px 18px 12px;
+  padding: 12px 18px 16px;
 }

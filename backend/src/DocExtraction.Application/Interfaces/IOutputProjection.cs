@@ -12,6 +12,10 @@ public interface IProjectionLinkRepository
         string targetTable,
         CancellationToken cancellationToken = default);
 
+    Task<List<ProjectionLink>> GetByDocIdsAsync(
+        IEnumerable<string> docIds,
+        CancellationToken cancellationToken = default);
+
     Task UpsertAsync(
         string docId,
         string targetSchema,

@@ -7,6 +7,7 @@
 - [Domain-native AI Core 規格書](./specs/Domain_Native_AI_Core_Spec.md)
 - [文件擷取系統 V2 規格書（DDL 導入與隔離架構）](./specs/Document_Extraction_V2_Spec.md)
 - [領域模型特化研究規格書（Benchmark / QLoRA）](./specs/Domain_Model_Research_Spec.md)
+- [模型擷取結果檢視介面規格與部署手冊（Table-Driven UI + GitHub Pages）](./specs/Model_Extraction_Results_UI_Spec.md)
 
 ## 2. 開發與訓練計畫（`plans/`）
 - [V1 實作開發計畫](./plans/IMPLEMENTATION_PLAN.md)

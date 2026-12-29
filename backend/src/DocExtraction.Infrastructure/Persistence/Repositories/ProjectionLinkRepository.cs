@@ -26,6 +26,22 @@ public sealed class ProjectionLinkRepository : IProjectionLinkRepository
                 cancellationToken);
     }
 
+    public async Task<List<ProjectionLink>> GetByDocIdsAsync(
+        IEnumerable<string> docIds,
+        CancellationToken cancellationToken = default)
+    {
+        var ids = docIds.Distinct(StringComparer.Ordinal).ToList();
+        if (ids.Count == 0)
+        {
+            return new List<ProjectionLink>();
+        }
+
+        return await _context.ProjectionLinks
+            .AsNoTracking()
+            .Where(p => ids.Contains(p.DocId))
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task UpsertAsync(
         string docId,
         string targetSchema,

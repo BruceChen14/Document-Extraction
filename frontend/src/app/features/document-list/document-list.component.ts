@@ -127,6 +127,7 @@ import { DocumentSummary, SchemaSummaryItem } from '../../core/models/document.m
                     @if (doc.status === 'PROCESSING_FAILED') {
                       <button class="btn btn-sm btn-danger" (click)="runAction('retry', doc.docId)" [disabled]="busy()">Retry</button>
                     }
+                    <a class="btn btn-sm" [routerLink]="['/results', doc.docId]">Table View</a>
                     <a class="btn btn-sm" [routerLink]="['/documents', doc.docId]">Details</a>
                   </div>
                 </td>

@@ -112,6 +112,10 @@ builder.Services.AddScoped<IMetricsRepository, MetricsRepository>();
 builder.Services.AddScoped<MetricsService>();
 builder.Services.AddScoped<DatasetExportService>();
 
+// Configure Table-Driven Model Extraction Results Viewer Service
+builder.Services.AddSingleton<ITableMetadataReader, SqliteTableMetadataReader>();
+builder.Services.AddScoped<ExtractionResultViewService>();
+
 // Configure Phase V2-1 / V2-3 Domain-native Core (Task Registry, Model Registry, Task Runtime)
 builder.Services.AddSingleton<ITaskRegistry, FileTaskRegistry>();
 builder.Services.AddSingleton<IModelRegistry, FileModelRegistry>();
@@ -120,15 +124,40 @@ builder.Services.AddScoped<IDomainTaskHandler, ShippingDocumentExtractTaskHandle
 builder.Services.AddScoped<IDomainTaskHandler, ShippingDocumentClassifyTaskHandler>();
 builder.Services.AddScoped<ITaskRuntime, TaskRuntime>();
 
-// CORS for Angular review UI
+// CORS for local Angular UI + GitHub Pages hosted frontend connecting to local PC backend
+var configuredCorsOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+    ?? Array.Empty<string>();
+var allowAnyOrigin = builder.Configuration.GetValue<bool>("Cors:AllowAnyOrigin");
+var defaultCorsOrigins = new[]
+{
+    "http://localhost:4200",
+    "http://127.0.0.1:4200",
+    "https://brucechen14.github.io"
+};
+var allowedOrigins = defaultCorsOrigins
+    .Concat(configuredCorsOrigins)
+    .Where(o => !string.IsNullOrWhiteSpace(o))
+    .Select(o => o.Trim().TrimEnd('/'))
+    .Distinct(StringComparer.OrdinalIgnoreCase)
+    .ToArray();
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", policy =>
     {
-        policy.WithOrigins("http://localhost:4200", "http://127.0.0.1:4200")
-            .AllowAnyHeader()
-            .AllowAnyMethod()
-            .AllowCredentials();
+        if (allowAnyOrigin)
+        {
+            policy.AllowAnyOrigin()
+                .AllowAnyHeader()
+                .AllowAnyMethod();
+        }
+        else
+        {
+            policy.WithOrigins(allowedOrigins)
+                .AllowAnyHeader()
+                .AllowAnyMethod()
+                .AllowCredentials();
+        }
     });
 });
 
@@ -155,6 +184,15 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseMiddleware<CorrelationIdMiddleware>();
+// Allow Chrome/Edge Private Network Access preflight (e.g. GitHub Pages HTTPS -> local PC http://127.0.0.1:5106)
+app.Use(async (context, next) =>
+{
+    if (context.Request.Headers.ContainsKey("Access-Control-Request-Private-Network"))
+    {
+        context.Response.Headers["Access-Control-Allow-Private-Network"] = "true";
+    }
+    await next();
+});
 app.UseCors("AllowFrontend");
 app.UseAuthorization();
 app.MapControllers();

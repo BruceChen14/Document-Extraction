@@ -28,8 +28,9 @@ import { DocumentDetailResponse } from '../../core/models/document.model';
           </div>
         </div>
         <div class="header-actions">
+          <a class="btn btn-primary" [routerLink]="['/results', d.docId]">Table Results View</a>
           @if (d.status === 'PENDING_REVIEW') {
-            <a class="btn btn-primary" [routerLink]="['/reviews', d.docId]">Open Review Workspace →</a>
+            <a class="btn" [routerLink]="['/reviews', d.docId]">Open Review Workspace →</a>
           }
           <a class="btn" [href]="sourceUrl()" target="_blank">Download Source</a>
         </div>

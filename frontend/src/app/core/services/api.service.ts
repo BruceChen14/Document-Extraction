@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
+import { ApiConfigService } from './api-config.service';
 import {
   ApproveReviewResponse,
   AutoApprovalAuditSampleResponse,
@@ -8,21 +9,29 @@ import {
   DocumentListResponse,
   DocumentRepresentation,
   DocumentSchemaSpec,
+  DryRunTableExtractionResponse,
+  ExtractionResultListResponse,
   GenericDraftExtraction,
   MetricsFieldsResponse,
   MetricsOverviewResponse,
   MetricsQualityResponse,
+  ModelListResponse,
   OutboxMessageDto,
   ReviewDetailResponse,
   ReviewQueueItem,
   SaveReviewDraftResponse,
   SchemaListResponse,
+  TableDrivenExtractionResult,
 } from '../models/document.model';
 
 @Injectable({ providedIn: 'root' })
 export class ApiService {
   private readonly http = inject(HttpClient);
-  private readonly baseUrl = '/api';
+  private readonly apiConfig = inject(ApiConfigService);
+
+  private get baseUrl(): string {
+    return this.apiConfig.apiBaseUrl();
+  }
 
   getHealth(): Observable<{ status: string; database: string; timestamp: string }> {
     return this.http.get<{ status: string; database: string; timestamp: string }>(
@@ -42,6 +51,62 @@ export class ApiService {
     return this.http.get<DocumentSchemaSpec>(
       `${this.baseUrl}/schemas/${encodeURIComponent(targetSchema)}`,
       { params }
+    );
+  }
+
+  // ---- Model Registry & Table-Driven Extraction Results ----
+  listModels(filters?: {
+    taskId?: string;
+    targetSchema?: string;
+    status?: string;
+  }): Observable<ModelListResponse> {
+    let params = new HttpParams();
+    if (filters?.taskId) params = params.set('taskId', filters.taskId);
+    if (filters?.targetSchema) params = params.set('targetSchema', filters.targetSchema);
+    if (filters?.status) params = params.set('status', filters.status);
+    return this.http.get<ModelListResponse>(`${this.baseUrl}/models`, { params });
+  }
+
+  listExtractionResults(filters?: {
+    targetSchema?: string;
+    status?: string;
+    modelProfileId?: string;
+    search?: string;
+    onlyWithResults?: boolean;
+    page?: number;
+    pageSize?: number;
+  }): Observable<ExtractionResultListResponse> {
+    let params = new HttpParams();
+    if (filters?.targetSchema) params = params.set('targetSchema', filters.targetSchema);
+    if (filters?.status) params = params.set('status', filters.status);
+    if (filters?.modelProfileId) params = params.set('modelProfileId', filters.modelProfileId);
+    if (filters?.search?.trim()) params = params.set('search', filters.search.trim());
+    if (filters?.onlyWithResults !== undefined) {
+      params = params.set('onlyWithResults', String(filters.onlyWithResults));
+    }
+    if (filters?.page) params = params.set('page', filters.page.toString());
+    if (filters?.pageSize) params = params.set('pageSize', filters.pageSize.toString());
+    return this.http.get<ExtractionResultListResponse>(`${this.baseUrl}/extraction-results`, { params });
+  }
+
+  getExtractionResultDetail(
+    docId: string,
+    includeRepresentation = true
+  ): Observable<TableDrivenExtractionResult> {
+    const params = new HttpParams().set('includeRepresentation', String(includeRepresentation));
+    return this.http.get<TableDrivenExtractionResult>(
+      `${this.baseUrl}/extraction-results/${encodeURIComponent(docId)}`,
+      { params }
+    );
+  }
+
+  dryRunModelExtraction(
+    docId: string,
+    modelProfileOverride?: string
+  ): Observable<DryRunTableExtractionResponse> {
+    return this.http.post<DryRunTableExtractionResponse>(
+      `${this.baseUrl}/extraction-results/${encodeURIComponent(docId)}/dry-run`,
+      { modelProfileOverride: modelProfileOverride || null }
     );
   }
 

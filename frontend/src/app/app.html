@@ -3,24 +3,84 @@
     <div class="brand">
       <span class="brand-logo">DE</span>
       <div>
-        <div class="brand-title">DocExtraction V1</div>
-        <div class="brand-sub">Evidence-Based Human Review Console</div>
+        <div class="brand-title">DocExtraction V2</div>
+        <div class="brand-sub">Model Extraction &amp; Table-Driven Review Console</div>
       </div>
     </div>
 
     <nav class="nav-links">
+      <a routerLink="/results" routerLinkActive="active">Extraction Results</a>
       <a routerLink="/reviews" routerLinkActive="active">Review Queue</a>
       <a routerLink="/documents" routerLinkActive="active">Documents</a>
       <a routerLink="/metrics" routerLinkActive="active">Metrics</a>
     </nav>
 
-    <div class="health-pill" [class.ok]="apiHealthy() === true" [class.bad]="apiHealthy() === false">
-      @if (apiHealthy() === true) {
-        ● API Healthy
-      } @else if (apiHealthy() === false) {
-        ● API Offline
-      } @else {
-        ● Checking API...
+    <div class="backend-controls">
+      <button
+        type="button"
+        class="health-pill"
+        [class.ok]="apiHealthy() === true"
+        [class.bad]="apiHealthy() === false"
+        (click)="toggleConnectPanel()"
+        title="Configure local PC backend API endpoint"
+      >
+        @if (apiHealthy() === true) {
+          ● API Healthy
+        } @else if (apiHealthy() === false) {
+          ● API Offline
+        } @else {
+          ● Checking API...
+        }
+        <span class="endpoint-hint mono">⚙</span>
+      </button>
+
+      @if (showConnectPanel()) {
+        <div class="connect-popover card">
+          <div class="popover-head">
+            <strong>PC Backend Connection</strong>
+            <button type="button" class="close-btn" (click)="showConnectPanel.set(false)">✕</button>
+          </div>
+          <div class="popover-meta">
+            Current: <span class="mono">{{ apiConfig.displayOrigin() }}</span>
+          </div>
+
+          <label class="popover-label">
+            Backend URL (Local PC or HTTPS Tunnel):
+            <input
+              type="text"
+              class="popover-input mono"
+              placeholder="http://127.0.0.1:5106 or https://xxxx.ngrok-free.app"
+              [ngModel]="backendUrlInput()"
+              (ngModelChange)="backendUrlInput.set($event)"
+              (keyup.enter)="saveBackendUrl()"
+            />
+          </label>
+
+          <div class="popover-presets">
+            <button type="button" class="btn btn-sm" (click)="applyPreset('http://127.0.0.1:5106')">
+              My PC (127.0.0.1:5106)
+            </button>
+            <button type="button" class="btn btn-sm" (click)="applyPreset('/api')">
+              Dev Proxy (/api)
+            </button>
+          </div>
+
+          <div class="popover-actions">
+            <button type="button" class="btn btn-sm btn-primary" (click)="saveBackendUrl()">
+              Save &amp; Test
+            </button>
+            <button type="button" class="btn btn-sm" (click)="copyShareLink()">
+              Share Link
+            </button>
+            <button type="button" class="btn btn-sm" (click)="resetBackendUrl()">
+              Reset
+            </button>
+          </div>
+
+          @if (shareNotice(); as msg) {
+            <div class="share-notice">{{ msg }}</div>
+          }
+        </div>
       }
     </div>
   </div>

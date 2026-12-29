@@ -414,3 +414,182 @@ export interface AutoApprovalAuditSampleResponse {
   pendingAuditCount: number;
   candidates: AutoApprovalAuditCandidate[];
 }
+
+// ---- Model Registry & Table-Driven Extraction Results Viewer ----
+export interface ModelProfileDto {
+  profileId: string;
+  provider: string;
+  baseUrl?: string | null;
+  modelName: string;
+  modelVersion?: string | null;
+  inferenceMode: string;
+  promptMode: string;
+  promptVersion?: string | null;
+  outputFormat?: string | null;
+  useFewShot: boolean;
+  canonicalSampleLimit: number;
+  applicableTasks: string[];
+  applicableSchemas: string[];
+  status: string;
+  notes?: string | null;
+}
+
+export interface ModelListResponse {
+  registryVersion: string;
+  profiles: ModelProfileDto[];
+}
+
+export interface ExtractionResultSummary {
+  docId: string;
+  originalFilename?: string | null;
+  sourceType: string;
+  targetSchema: string;
+  schemaVersion: string;
+  status: string;
+  modelName?: string | null;
+  modelProfileId?: string | null;
+  inferenceMode?: string | null;
+  promptVersion?: string | null;
+  templateGroup?: string | null;
+  receivedAt: string;
+  extractedAt?: string | null;
+  dispatchedAt?: string | null;
+  hasDraft: boolean;
+  hasFinal: boolean;
+  hasProjectedTables: boolean;
+  projectedHeaderTable?: string | null;
+  projectedHeaderPk?: string | null;
+  blockingErrorCount: number;
+  warningCount: number;
+  headerPreview: Record<string, string | null>;
+  childCounts: Record<string, number>;
+}
+
+export interface ExtractionResultListResponse {
+  total: number;
+  page: number;
+  pageSize: number;
+  items: ExtractionResultSummary[];
+}
+
+export interface TableColumnDef {
+  columnName: string;
+  sqlType: string;
+  nullable: boolean;
+  fieldKey?: string | null;
+  label: string;
+  description?: string | null;
+  dataType: string;
+  required: boolean;
+  isPrimaryKey: boolean;
+  isForeignKey: boolean;
+  isSequence: boolean;
+  isConstant: boolean;
+  isMapped: boolean;
+  isRawColumn: boolean;
+  constantTemplate?: string | null;
+  allowedValues?: string[] | null;
+}
+
+export interface TableCellEvidence {
+  blockId?: string | null;
+  quote?: string | null;
+  page?: number | null;
+  bbox?: number[] | null;
+}
+
+export interface TableCell {
+  columnName: string;
+  fieldKey?: string | null;
+  fieldPath?: string | null;
+  value?: string | null;
+  normalizedValue?: string | null;
+  status: 'PRESENT' | 'NOT_FOUND' | 'UNREADABLE' | 'AMBIGUOUS' | 'SYSTEM' | 'UNMAPPED';
+  origin: 'MODEL' | 'MANUAL' | 'SYSTEM';
+  changedFromModel: boolean;
+  modelValue?: string | null;
+  evidence: TableCellEvidence[];
+  issues: ValidationIssue[];
+}
+
+export interface TableRow {
+  rowIndex: number;
+  cells: Record<string, TableCell>;
+}
+
+export interface TableResultSection {
+  tableName: string;
+  role: 'HEADER' | 'CHILD';
+  groupKey: string;
+  displayLabel: string;
+  primaryKeyColumn?: string | null;
+  foreignKeyColumn?: string | null;
+  lineNoColumn?: string | null;
+  required: boolean;
+  columns: TableColumnDef[];
+  modelRows: TableRow[];
+  finalRows: TableRow[];
+  projectedDbRows: Record<string, any>[];
+}
+
+export interface TaskExecutionBrief {
+  executionId: string;
+  taskId: string;
+  modelProfileId?: string | null;
+  modelName?: string | null;
+  inferenceMode?: string | null;
+  isDryRun: boolean;
+  status: string;
+  durationMs: number;
+  promptTokens?: number | null;
+  completionTokens?: number | null;
+  errorCode?: string | null;
+  createdAt: string;
+}
+
+export interface TableDrivenExtractionResult {
+  docId: string;
+  originalFilename?: string | null;
+  sourceType: string;
+  targetSchema: string;
+  schemaVersion: string;
+  schemaDisplayName: string;
+  schemaDescription?: string | null;
+  status: string;
+  modelName?: string | null;
+  modelProfileId?: string | null;
+  inferenceMode?: string | null;
+  promptVersion?: string | null;
+  templateGroup?: string | null;
+  receivedAt: string;
+  extractedAt?: string | null;
+  dispatchedAt?: string | null;
+  hasDraft: boolean;
+  hasFinal: boolean;
+  hasProjectedTables: boolean;
+  headerTargetTable?: string | null;
+  projectedHeaderPk?: string | null;
+  validationIssues: ValidationIssue[];
+  tables: TableResultSection[];
+  taskExecutions: TaskExecutionBrief[];
+  representation?: DocumentRepresentation | null;
+}
+
+export interface DryRunTableExtractionResponse {
+  docId: string;
+  targetSchema: string;
+  schemaVersion: string;
+  success: boolean;
+  modelProfileId?: string | null;
+  modelName?: string | null;
+  inferenceMode?: string | null;
+  durationMs: number;
+  promptTokens?: number | null;
+  completionTokens?: number | null;
+  blockingErrorCount: number;
+  warningCount: number;
+  errorCode?: string | null;
+  errorMessage?: string | null;
+  validationIssues: ValidationIssue[];
+  tables: TableResultSection[];
+}

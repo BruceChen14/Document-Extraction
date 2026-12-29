@@ -102,9 +102,10 @@ cd frontend
 npm install
 npm start
 ```
-- **Documents（上傳與單步執行）**：`http://localhost:4200/documents`
-- **Review Queue（人工覆核佇列）**：`http://localhost:4200/reviews`
-- **Metrics Dashboard（品質指標與自動放行抽檢）**：`http://localhost:4200/metrics`
+- **Extraction Results（依 Table 欄位定義檢視模型擷取結果與即時 Dry-Run）**：`http://localhost:4200/#/results`（GitHub Pages：`https://brucechen14.github.io/Document-Extraction/`）
+- **Documents（上傳與單步執行）**：`http://localhost:4200/#/documents`
+- **Review Queue（人工覆核佇列）**：`http://localhost:4200/#/reviews`
+- **Metrics Dashboard（品質指標與自動放行抽檢）**：`http://localhost:4200/#/metrics`
 
 ---
 
@@ -174,6 +175,7 @@ flowchart LR
 - [Domain-native AI Core 規格書](docs/specs/Domain_Native_AI_Core_Spec.md)
 - [文件擷取系統 V2 規格書（DDL 導入與隔離架構）](docs/specs/Document_Extraction_V2_Spec.md)
 - [領域模型特化研究規格書（Benchmark / QLoRA）](docs/specs/Domain_Model_Research_Spec.md)
+- [模型擷取結果檢視介面規格與部署手冊（Table-Driven UI + GitHub Pages）](docs/specs/Model_Extraction_Results_UI_Spec.md)
 
 ### 實作與訓練計畫（`docs/plans/`）
 - [V1 實作開發計畫](docs/plans/IMPLEMENTATION_PLAN.md)
