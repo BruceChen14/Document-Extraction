@@ -213,9 +213,10 @@ export class ExtractionResultsComponent implements OnInit {
         },
         error: (err) => {
           this.listLoading.set(false);
+          const statusInfo = err?.status ? `HTTP ${err.status}` : 'Network/Blocked';
           this.listError.set(
             err?.error?.error ||
-              `Unable to connect to PC Backend (${this.apiConfig.displayOrigin()}).`
+              `Unable to connect to PC Backend (${this.apiConfig.displayOrigin()}) [${statusInfo}].`
           );
         },
       });

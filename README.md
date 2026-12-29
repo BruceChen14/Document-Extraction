@@ -1,10 +1,11 @@
 # Document Extraction Platform（異質文件資料擷取平台）
 
 > **線上前端介面（GitHub Pages 一鍵連線本機後端）：**  
-> https://brucechen14.github.io/Document-Extraction/?api=https://unmultiplicable-kelsey-unclearable.ngrok-free.dev
+> https://brucechen14.github.io/Document-Extraction/?api=https://island-rotary-performer-alot.trycloudflare.com
 >
 > - **固定前端網址：** https://brucechen14.github.io/Document-Extraction/
-> - **目前 PC 後端 ngrok URL（可直接複製貼入右上角 `⚙`）：** `https://unmultiplicable-kelsey-unclearable.ngrok-free.dev`
+> - **目前 PC 後端 Cloudflare Tunnel URL（建議，免警示頁）：** `https://island-rotary-performer-alot.trycloudflare.com`
+> - **備援 ngrok URL：** `https://unmultiplicable-kelsey-unclearable.ngrok-free.dev`
 > - *(後端 API、SQLite 資料庫與 LLM 模型保留於本機 PC，詳見 [`docs/specs/Model_Extraction_Results_UI_Spec.md`](docs/specs/Model_Extraction_Results_UI_Spec.md)。)*
 
 一套面向航運與物流場景的**可追蹤、可驗證、以證據為核心（Evidence-Based）**文件資料擷取與覆核平台。  

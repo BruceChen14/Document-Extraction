@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { ApiService } from './core/services/api.service';
@@ -20,7 +20,20 @@ export class App implements OnInit {
   backendUrlInput = signal('');
   shareNotice = signal<string | null>(null);
 
+  private initialized = false;
+
+  constructor() {
+    effect(() => {
+      const ver = this.apiConfig.connectionVersion();
+      if (this.initialized && ver > 0) {
+        this.syncInputFromConfig();
+        this.checkHealth();
+      }
+    });
+  }
+
   ngOnInit(): void {
+    this.initialized = true;
     this.syncInputFromConfig();
     this.checkHealth();
   }
@@ -44,7 +57,6 @@ export class App implements OnInit {
 
   saveBackendUrl(): void {
     this.apiConfig.setCustomBackendUrl(this.backendUrlInput());
-    this.checkHealth();
   }
 
   applyPreset(url: string): void {
@@ -54,8 +66,6 @@ export class App implements OnInit {
 
   resetBackendUrl(): void {
     this.apiConfig.resetToDefault();
-    this.syncInputFromConfig();
-    this.checkHealth();
   }
 
   copyShareLink(): void {
