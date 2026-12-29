@@ -114,8 +114,12 @@
             <div class="doc-meta-chips">
               <span class="chip schema-chip">{{ item.targetSchema }}</span>
               @if (item.modelProfileId || item.modelName) {
-                <span class="chip model-chip" [title]="item.modelName || ''">
-                  {{ item.modelProfileId || item.modelName }}
+                <span class="chip model-chip" [title]="'Model: ' + (item.modelName || '') + ' / Profile: ' + (item.modelProfileId || '')">
+                  🤖 {{ item.modelName || item.modelProfileId }}
+                </span>
+              } @else {
+                <span class="chip import-chip" title="No LLM model recorded on this document (Manual / Template GT import)">
+                  📋 Template/GT Import
                 </span>
               }
               @if (item.templateGroup) {
@@ -175,14 +179,38 @@
               </div>
               <div class="summary-sub">
                 <span>File: <strong>{{ doc.originalFilename || '—' }}</strong></span>
-                @if (doc.modelName || doc.modelProfileId) {
-                  <span> · Model: <strong class="mono">{{ doc.modelProfileId || doc.modelName }}</strong></span>
-                }
-                @if (doc.inferenceMode) {
-                  <span> ({{ doc.inferenceMode }})</span>
-                }
                 @if (doc.templateGroup) {
                   <span> · Template: <span class="mono">{{ doc.templateGroup }}</span></span>
+                }
+                @if (doc.extractedAt) {
+                  <span> · Extracted: <span class="mono">{{ doc.extractedAt | date:'yyyy-MM-dd HH:mm' }}</span></span>
+                }
+              </div>
+
+              <!-- Explicit Model Provenance Row (Always Visible) -->
+              <div class="model-provenance-row">
+                @if (doc.modelName || doc.modelProfileId) {
+                  <span class="prov-badge prov-model">
+                    🤖 擷取模型：<strong class="mono">{{ doc.modelName || '—' }}</strong>
+                  </span>
+                  @if (doc.modelProfileId) {
+                    <span class="chip mono">Profile: {{ doc.modelProfileId }}</span>
+                  }
+                  @if (doc.inferenceMode) {
+                    <span class="chip">Mode: {{ doc.inferenceMode }}</span>
+                  }
+                  @if (doc.promptVersion) {
+                    <span class="chip mono">Prompt: {{ doc.promptVersion }}</span>
+                  }
+                } @else {
+                  <span class="prov-badge prov-import">
+                    📋 資料來源：<strong>人工／範本批次匯入（GT 標註，此筆尚未透過 LLM 正式抽取）</strong>
+                  </span>
+                }
+                @if (dryRunTestedModels().length > 0) {
+                  <span class="prov-badge prov-dryrun">
+                    🧪 Dry-Run 曾評測模型：<span class="mono">{{ dryRunTestedModels().join(', ') }}</span>
+                  </span>
                 }
               </div>
             </div>

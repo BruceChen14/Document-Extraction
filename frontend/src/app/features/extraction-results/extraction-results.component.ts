@@ -82,7 +82,7 @@ export class ExtractionResultsComponent implements OnInit {
   childLayout = signal<'grid' | 'cards'>('grid');
   showSourcePane = signal(false);
   expandedDdlTables = signal<Record<string, boolean>>({});
-  showExecutions = signal(false);
+  showExecutions = signal(true);
 
   // Source preview highlighting
   highlightedBlockIds = signal<string[]>([]);
@@ -139,6 +139,17 @@ export class ExtractionResultsComponent implements OnInit {
       }
     }
     return count;
+  });
+
+  dryRunTestedModels = computed<string[]>(() => {
+    const execs = this.detail()?.taskExecutions ?? [];
+    const seen = new Set<string>();
+    for (const ex of execs) {
+      if (ex.status === 'SUCCEEDED' && (ex.modelProfileId || ex.modelName)) {
+        seen.add(ex.modelProfileId || ex.modelName!);
+      }
+    }
+    return [...seen];
   });
 
   private initialized = false;

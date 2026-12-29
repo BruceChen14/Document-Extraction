@@ -34,7 +34,13 @@
 .doc-meta-chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .chip { display: inline-flex; align-items: center; background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 4px; padding: 1px 6px; font-size: 10px; color: var(--text-secondary); }
 .schema-chip { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; font-weight: 600; }
-.model-chip { background: #f5f3ff; border-color: #ddd6fe; color: #5b21b6; }
+.model-chip { background: #f5f3ff; border-color: #ddd6fe; color: #5b21b6; font-weight: 600; }
+.import-chip { background: #f1f5f9; border-color: #cbd5e1; color: #475569; }
+.model-provenance-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.prov-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 3px 9px; border-radius: 6px; border: 1px solid var(--border); }
+.prov-model { background: #f5f3ff; border-color: #c4b5fd; color: #4c1d95; }
+.prov-import { background: #fefce8; border-color: #fde047; color: #854d0e; }
+.prov-dryrun { background: #ecfeff; border-color: #a5f3fc; color: #155e75; font-size: 11px; }
 .preview-kv { display: flex; flex-wrap: wrap; gap: 4px; }
 .kv-pill { font-size: 11px; background: #f8fafc; border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kv-col { color: var(--text-muted); font-size: 10px; }
