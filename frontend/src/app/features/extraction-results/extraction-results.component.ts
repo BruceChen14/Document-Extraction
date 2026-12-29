@@ -455,7 +455,8 @@ export class ExtractionResultsComponent implements OnInit {
   }
 
   shortModelLabel(profileId: string): string {
-    if (profileId.includes('phi4mini-v3')) return 'Phi-4-mini v3';
+    if (profileId.includes('phi4mini-v3-q8')) return 'Phi-4-mini v3 (Q8_0)';
+    if (profileId.includes('phi4mini-v3')) return 'Phi-4-mini v3 (PyTorch)';
     if (profileId.includes('qwen3b-v3')) return 'Qwen2.5-3B v3';
     if (profileId.includes('qwen3b-v2')) return 'Qwen2.5-3B v2';
     if (profileId.includes('phi4mini-v2')) return 'Phi-4-mini v2';

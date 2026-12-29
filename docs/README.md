@@ -23,4 +23,6 @@
 ## 4. 訓練與測試報告（`reports/`）
 - **`reports/dg_request_v1/`**
   - [Round 1–2 QLoRA 實驗紀錄](./reports/dg_request_v1/round1_2_experiment_log.md)
-  - `round3/`：Round 3 各 Stage 驗證與三模型 PK 報告（依 Stage 0–5 產出）
+  - **`round3/`**：Round 3 驗證、三模型 PK 與加速優化報告
+    - [Stage 5：三模型同場 PK 成績單](./reports/dg_request_v1/round3/stage_5_benchmark_pk.md)
+    - [Stage 6：Phi-4-mini v3 推論 8.2× 加速與 QLoRA Merge Drift 根因根治](./reports/dg_request_v1/round3/stage_6_phi4_acceleration.md)

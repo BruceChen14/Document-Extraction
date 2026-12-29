@@ -49,7 +49,7 @@ flowchart LR
 |---|---|---|
 | **Backend / Orchestrator** | C# / .NET 8.0 LTS (ASP.NET Core + EF Core) | 狀態機、檔案儲存、Prompt 組裝、確定性驗證閘門、覆核稽核 API、Outbox 背景派送、品質指標 |
 | **Document Parser** | Python 3.12 + PyMuPDF + PaddleOCR 3.3.2 + Pydantic | 原生 PDF 解析、品質評估與自動 OCR Fallback、表格還原、Email `.eml` 與附件拆解 |
-| **Local LLM Inference** | Ollama (`llama3.1:latest`, `qwen2.5-coder:7b`) | 本機結構化 JSON 抽取（支援 JSON Schema `format` 約束與多輪 Few-shot 隔離） |
+| **Local LLM Inference** | Ollama (`dg-request-phi4-mini:v3-q8`, `dg-request-qwen25-3b:v3`, `llama3.1:latest`) | 本機結構化 JSON 抽取（微調 `Phi-4-mini v3 Q8_0` 達 **91.6% Leaf F1 / 17.2s**，詳見 [Stage 6 加速報告](docs/reports/dg_request_v1/round3/stage_6_phi4_acceleration.md)） |
 | **Frontend Console** | Angular 21 + PDF.js | 文件上傳與流程控制、Review Queue、PDF BBox / Email 證據高亮覆核工作台、Metrics Dashboard |
 | **Database** | SQLite 3 (WAL mode) | 控制面資料持久化（`documents`, `document_events`, `canonical_samples`, `review_audit`, `outbox_messages`） |
 

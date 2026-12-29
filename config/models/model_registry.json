@@ -260,7 +260,32 @@
         "DG_REQUEST_V1"
       ],
       "status": "CANDIDATE",
-      "notes": "Round 3 non-China MIT QLoRA candidate: Microsoft Phi-4-mini-instruct 3.8B via local PyTorch HF server (:11435, Sparse JSON)"
+      "notes": "Round 3 non-China MIT QLoRA baseline: Microsoft Phi-4-mini-instruct 3.8B via local PyTorch HF server (:11435, Sparse JSON)"
+    },
+    {
+      "profileId": "dg-request-v1-lora-phi4mini-v3-q8",
+      "provider": "Ollama",
+      "modelName": "dg-request-phi4-mini:v3-q8",
+      "modelVersion": "qlora-phi4-mini-3.8b-rtx5060-v3-sparse-nf4merge-gguf-q8_0",
+      "inferenceMode": "finetuned",
+      "promptMode": "minimal",
+      "promptVersion": "MINIMAL_TASK_HEADER_V1",
+      "outputFormat": "sparse",
+      "useFewShot": false,
+      "canonicalSampleLimit": 0,
+      "useJsonSchemaFormat": false,
+      "useJsonFormat": false,
+      "temperature": 0.0,
+      "contextWindow": 4096,
+      "maxOutputTokens": 3072,
+      "applicableTasks": [
+        "shipping.document.extract"
+      ],
+      "applicableSchemas": [
+        "DG_REQUEST_V1"
+      ],
+      "status": "ACTIVE",
+      "notes": "Accelerated Phi-4-mini v3 (MIT): QLoRA --dequantize-nf4 BF16 merge -> official llama.cpp Q8_0 GGUF -> native Ollama (:11434, 4.7GB VRAM). 10/10 completion, 91.6% Leaf F1, 17.2s avg latency (8.2x faster than PyTorch baseline)."
     },
     {
       "profileId": "si-v1-prompt-qwen25coder",
