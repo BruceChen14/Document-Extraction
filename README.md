@@ -1,11 +1,11 @@
 # Document Extraction Platform（異質文件資料擷取平台）
 
 > **線上前端介面（GitHub Pages 一鍵連線本機後端）：**  
-> https://brucechen14.github.io/Document-Extraction/?api=https://6700c0172fb8ef.app.lhr.life
+> https://brucechen14.github.io/Document-Extraction/?api=https://744954552b04dca4-125-227-43-79.serveousercontent.com
 >
 > - **固定前端網址：** https://brucechen14.github.io/Document-Extraction/
-> - **目前 PC 後端 HTTPS Tunnel URL（`localhost.run`，免警示頁）：** `https://6700c0172fb8ef.app.lhr.life`
-> - *(註：Cloudflare `trycloudflare.com` 今日發生 DNS 異常降級，改以 `localhost.run` 提供 HTTPS 通道；後端 API、SQLite 資料庫與 LLM 模型保留於本機 PC，詳見 [`docs/specs/Model_Extraction_Results_UI_Spec.md`](docs/specs/Model_Extraction_Results_UI_Spec.md)。)*
+> - **目前 PC 後端 HTTPS Tunnel URL（Serveo，實測無警示頁、無降速）：** `https://744954552b04dca4-125-227-43-79.serveousercontent.com`
+> - *(註：Cloudflare `trycloudflare.com` 今日發生 DNS 異常降級，改以 Serveo 提供 HTTPS 通道；後端 API、SQLite 資料庫與 LLM 模型保留於本機 PC，詳見 [`docs/specs/Model_Extraction_Results_UI_Spec.md`](docs/specs/Model_Extraction_Results_UI_Spec.md)。)*
 
 一套面向航運與物流場景的**可追蹤、可驗證、以證據為核心（Evidence-Based）**文件資料擷取與覆核平台。  
 系統將非結構化的 PDF（原生／掃描）、Email（含附件）與圖片，透過結構化解析、本機 LLM 語意擷取、C# 確定性規則驗證、人工覆核工作台與 Transactional Outbox，安全轉換為可寫入企業系統的標準化資料。
