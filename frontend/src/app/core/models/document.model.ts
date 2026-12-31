@@ -466,6 +466,7 @@ export interface ExtractionResultSummary {
   targetSchema: string;
   schemaVersion: string;
   status: string;
+  ingestionSource?: 'LLM_PRIMARY' | 'GT_IMPORT' | string;
   modelName?: string | null;
   modelProfileId?: string | null;
   inferenceMode?: string | null;
@@ -490,6 +491,9 @@ export interface ExtractionResultListResponse {
   total: number;
   page: number;
   pageSize: number;
+  availableTemplateGroups?: string[];
+  availableModelProfiles?: string[];
+  availableSourceTags?: string[];
   items: ExtractionResultSummary[];
 }
 
@@ -508,6 +512,8 @@ export interface TableColumnDef {
   isConstant: boolean;
   isMapped: boolean;
   isRawColumn: boolean;
+  requiresInternalMapping?: boolean;
+  internalMappingNote?: string | null;
   constantTemplate?: string | null;
   allowedValues?: string[] | null;
 }

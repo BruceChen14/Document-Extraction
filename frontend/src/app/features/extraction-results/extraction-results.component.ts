@@ -29,6 +29,8 @@ export interface CompareRowItem {
   label: string;
   sqlType: string;
   required: boolean;
+  requiresInternalMapping: boolean;
+  internalMappingNote?: string | null;
   gtValue: string | null;
   hasAnyDiff: boolean;
   cellsByProfile: Record<
@@ -36,9 +38,22 @@ export interface CompareRowItem {
     {
       value: string | null;
       status: 'match' | 'miss' | 'extra' | 'empty';
+      deltaVsBaseline?: 'improved' | 'regressed' | null;
       evidence: TableCellEvidence[];
     }
   >;
+  hasBaselineDelta: boolean;
+}
+
+export interface ProfileCompareScore {
+  allMatched: number;
+  allTotal: number;
+  allRate: number | null;
+  directMatched: number;
+  directTotal: number;
+  directRate: number | null;
+  mappedMatched: number;
+  mappedTotal: number;
 }
 
 export interface CompareTableSection {
@@ -84,12 +99,35 @@ export class ExtractionResultsComponent implements OnInit {
   // Filters & Master List
   schemas = signal<SchemaSummaryItem[]>([]);
   allModels = signal<ModelProfileDto[]>([]);
+  availableTemplates = signal<string[]>([]);
+  availableModelProfiles = signal<string[]>([]);
+  availableSourceTags = signal<string[]>([]);
+
   selectedSchema = signal('');
   selectedStatus = signal('');
+  selectedTemplate = signal('');
+  selectedIngestionSource = signal('');
+  selectedGoodsMode = signal('');
+  selectedSourceTag = signal('');
   selectedModelFilter = signal('');
+  selectedRequiredModels = signal<string[]>([]);
   searchQuery = signal('');
   onlyWithResults = signal(true);
   onlyMultiModel = signal(false);
+
+  hasActiveFilters = computed(
+    () =>
+      !!this.selectedSchema() ||
+      !!this.selectedStatus() ||
+      !!this.selectedTemplate() ||
+      !!this.selectedIngestionSource() ||
+      !!this.selectedGoodsMode() ||
+      !!this.selectedSourceTag() ||
+      !!this.selectedModelFilter() ||
+      this.selectedRequiredModels().length > 0 ||
+      !!this.searchQuery().trim() ||
+      this.onlyMultiModel()
+  );
 
   listLoading = signal(true);
   listError = signal<string | null>(null);
@@ -105,6 +143,9 @@ export class ExtractionResultsComponent implements OnInit {
   // View controls
   viewMode = signal<ResultViewMode>('model');
   onlyCompareDiffs = signal(false);
+  onlyBaselineDelta = signal(false);
+  selectedCompareProfiles = signal<string[]>([]);
+  baselineCompareProfile = signal<string>('');
   showAllDdlColumns = signal(false);
   hideEmptyColumns = signal(true);
   showEvidence = signal(true);
@@ -181,15 +222,29 @@ export class ExtractionResultsComponent implements OnInit {
     return [...seen];
   });
 
-  savedModelRuns = computed<ModelRunTableResult[]>(() => this.detail()?.modelRuns ?? []);
+  savedModelRuns = computed<ModelRunTableResult[]>(() => {
+    const runs = [...(this.detail()?.modelRuns ?? [])];
+    return runs.sort((a, b) => this.modelSortRank(b.modelProfileId) - this.modelSortRank(a.modelProfileId));
+  });
+
+  visibleCompareRuns = computed<ModelRunTableResult[]>(() => {
+    const runs = this.savedModelRuns();
+    const picked = new Set(this.selectedCompareProfiles());
+    if (picked.size === 0) return runs;
+    const filtered = runs.filter((r) => picked.has(r.modelProfileId));
+    return filtered.length > 0 ? filtered : runs;
+  });
 
   compareSections = computed<CompareTableSection[]>(() => {
     const doc = this.detail();
-    const runs = this.savedModelRuns();
+    const runs = this.visibleCompareRuns();
     if (!doc || runs.length === 0) return [];
 
     const onlyDiffs = this.onlyCompareDiffs();
+    const onlyDelta = this.onlyBaselineDelta();
     const hideEmpty = this.hideEmptyColumns();
+    const baselineId = this.baselineCompareProfile();
+    const hasBaseline = !!baselineId && runs.some((r) => r.modelProfileId === baselineId);
     const sections: CompareTableSection[] = [];
 
     for (const baseTable of doc.tables) {
@@ -247,12 +302,33 @@ export class ExtractionResultsComponent implements OnInit {
             cellsByProfile[run.modelProfileId] = {
               value: mVal,
               status,
+              deltaVsBaseline: null,
               evidence: rCell?.evidence ?? [],
             };
           }
 
+          let hasBaselineDelta = false;
+          if (hasBaseline) {
+            const baseStatus = cellsByProfile[baselineId]?.status;
+            const baseOk = baseStatus === 'match' || baseStatus === 'empty';
+            for (const run of runs) {
+              if (run.modelProfileId === baselineId) continue;
+              const cur = cellsByProfile[run.modelProfileId];
+              if (!cur) continue;
+              const curOk = cur.status === 'match' || cur.status === 'empty';
+              if (!baseOk && curOk) {
+                cur.deltaVsBaseline = 'improved';
+                hasBaselineDelta = true;
+              } else if (baseOk && !curOk) {
+                cur.deltaVsBaseline = 'regressed';
+                hasBaselineDelta = true;
+              }
+            }
+          }
+
           if (hideEmpty && !anyNonEmpty) continue;
           if (onlyDiffs && !anyDiff) continue;
+          if (onlyDelta && !hasBaselineDelta) continue;
 
           rows.push({
             rowIndex: rIdx + 1,
@@ -260,8 +336,11 @@ export class ExtractionResultsComponent implements OnInit {
             label: col.label,
             sqlType: col.sqlType,
             required: col.required,
+            requiresInternalMapping: !!col.requiresInternalMapping,
+            internalMappingNote: col.internalMappingNote ?? null,
             gtValue: gtVal,
             hasAnyDiff: anyDiff,
+            hasBaselineDelta,
             cellsByProfile,
           });
         }
@@ -279,6 +358,77 @@ export class ExtractionResultsComponent implements OnInit {
     }
 
     return sections;
+  });
+
+  compareScoresByProfile = computed<Record<string, ProfileCompareScore>>(() => {
+    const doc = this.detail();
+    const runs = this.savedModelRuns();
+    const out: Record<string, ProfileCompareScore> = {};
+    if (!doc || runs.length === 0) return out;
+
+    for (const run of runs) {
+      out[run.modelProfileId] = {
+        allMatched: 0,
+        allTotal: 0,
+        allRate: null,
+        directMatched: 0,
+        directTotal: 0,
+        directRate: null,
+        mappedMatched: 0,
+        mappedTotal: 0,
+      };
+    }
+
+    for (const baseTable of doc.tables) {
+      const gtRows = baseTable.finalRows.length > 0 ? baseTable.finalRows : baseTable.modelRows;
+      const runTablesByProfile = new Map<string, TableResultSection>();
+      let maxRows = gtRows.length;
+
+      for (const run of runs) {
+        const matched = run.tables.find((t) => t.tableName === baseTable.tableName);
+        if (matched) {
+          runTablesByProfile.set(run.modelProfileId, matched);
+          if (matched.modelRows.length > maxRows) {
+            maxRows = matched.modelRows.length;
+          }
+        }
+      }
+      if (baseTable.role === 'HEADER' && maxRows === 0) maxRows = 1;
+
+      const mappedCols = baseTable.columns.filter((c) => c.isMapped && !!c.fieldKey);
+      for (let rIdx = 0; rIdx < maxRows; rIdx++) {
+        const gtRow = gtRows[rIdx];
+        for (const col of mappedCols) {
+          const gtNorm = this.normCompareVal(gtRow?.cells[col.columnName]?.value ?? null);
+          const isInternal = !!col.requiresInternalMapping;
+
+          for (const run of runs) {
+            const rTable = runTablesByProfile.get(run.modelProfileId);
+            const mNorm = this.normCompareVal(rTable?.modelRows[rIdx]?.cells[col.columnName]?.value ?? null);
+            if (gtNorm === '' && mNorm === '') continue;
+
+            const sc = out[run.modelProfileId];
+            const isMatch = gtNorm !== '' && mNorm === gtNorm;
+            sc.allTotal++;
+            if (isMatch) sc.allMatched++;
+
+            if (isInternal) {
+              sc.mappedTotal++;
+              if (isMatch) sc.mappedMatched++;
+            } else {
+              sc.directTotal++;
+              if (isMatch) sc.directMatched++;
+            }
+          }
+        }
+      }
+    }
+
+    for (const sc of Object.values(out)) {
+      sc.allRate = sc.allTotal > 0 ? sc.allMatched / sc.allTotal : null;
+      sc.directRate = sc.directTotal > 0 ? sc.directMatched / sc.directTotal : null;
+    }
+    return out;
   });
 
   private initialized = false;
@@ -336,16 +486,33 @@ export class ExtractionResultsComponent implements OnInit {
         targetSchema: this.selectedSchema() || undefined,
         status: this.selectedStatus() || undefined,
         modelProfileId: this.selectedModelFilter() || undefined,
+        templateGroup: this.selectedTemplate() || undefined,
+        ingestionSource: this.selectedIngestionSource() || undefined,
+        requiredModels: this.selectedRequiredModels().length > 0 ? this.selectedRequiredModels() : undefined,
+        goodsMode: this.selectedGoodsMode() || undefined,
+        sourceTag: this.selectedSourceTag() || undefined,
         search: this.searchQuery() || undefined,
         onlyWithResults: this.onlyWithResults(),
         onlyMultiModel: this.onlyMultiModel(),
         page: 1,
-        pageSize: 100,
+        pageSize: 150,
       })
       .subscribe({
         next: (res) => {
           this.totalCount.set(res.total ?? 0);
           this.results.set(res.items ?? []);
+          if (res.availableTemplateGroups) {
+            this.availableTemplates.set(res.availableTemplateGroups);
+          }
+          if (res.availableModelProfiles) {
+            const sortedProfiles = [...res.availableModelProfiles].sort(
+              (a, b) => this.modelSortRank(b) - this.modelSortRank(a)
+            );
+            this.availableModelProfiles.set(sortedProfiles);
+          }
+          if (res.availableSourceTags) {
+            this.availableSourceTags.set(res.availableSourceTags);
+          }
           this.listLoading.set(false);
 
           if (autoSelectFirst && res.items?.length > 0 && !this.selectedDocId()) {
@@ -395,10 +562,16 @@ export class ExtractionResultsComponent implements OnInit {
           this.viewMode.set('model');
         }
 
+        // Auto-select smart default compare columns (latest 2-3 versions when > 3 runs exist)
+        this.initCompareSelection(this.savedModelRuns());
+
         // Pre-select a matching model profile for live dry-run
         const candidates = this.applicableModelsForDoc();
         const preferred =
           candidates.find((c) => c.profileId === res.modelProfileId) ??
+          candidates.find((c) => c.profileId.includes('v6')) ??
+          candidates.find((c) => c.profileId.includes('v5')) ??
+          candidates.find((c) => c.profileId.includes('v4')) ??
           candidates.find((c) => c.profileId.includes('v3')) ??
           candidates[0];
         this.selectedDryRunProfile.set(preferred?.profileId ?? '');
@@ -454,14 +627,157 @@ export class ExtractionResultsComponent implements OnInit {
     this.loadList(true);
   }
 
+  toggleRequiredModelFilter(profileId: string): void {
+    const cur = this.selectedRequiredModels();
+    if (cur.includes(profileId)) {
+      this.selectedRequiredModels.set(cur.filter((x) => x !== profileId));
+    } else {
+      this.selectedRequiredModels.set([...cur, profileId]);
+    }
+    this.selectedDocId.set(null);
+    this.loadList(true);
+  }
+
+  clearAllFilters(): void {
+    this.selectedSchema.set('');
+    this.selectedStatus.set('');
+    this.selectedTemplate.set('');
+    this.selectedIngestionSource.set('');
+    this.selectedGoodsMode.set('');
+    this.selectedSourceTag.set('');
+    this.selectedModelFilter.set('');
+    this.selectedRequiredModels.set([]);
+    this.searchQuery.set('');
+    this.onlyMultiModel.set(false);
+    this.selectedDocId.set(null);
+    this.loadList(true);
+  }
+
+  initCompareSelection(runs: ModelRunTableResult[]): void {
+    if (runs.length === 0) {
+      this.selectedCompareProfiles.set([]);
+      this.baselineCompareProfile.set('');
+      this.onlyBaselineDelta.set(false);
+      return;
+    }
+
+    // If user already picked specific profiles that exist on this doc, preserve them
+    const available = new Set(runs.map((r) => r.modelProfileId));
+    const kept = this.selectedCompareProfiles().filter((id) => available.has(id));
+    if (kept.length >= 1) {
+      this.selectedCompareProfiles.set(kept);
+      if (!kept.includes(this.baselineCompareProfile())) {
+        this.baselineCompareProfile.set(kept.length >= 2 ? kept[1] : '');
+      }
+      return;
+    }
+
+    // Otherwise auto-pick the newest 2-3 versions to avoid wide horizontal clutter
+    const defaultCount = runs.length > 3 ? 2 : runs.length;
+    const picked = runs.slice(0, defaultCount).map((r) => r.modelProfileId);
+    this.selectedCompareProfiles.set(picked);
+    this.baselineCompareProfile.set(picked.length >= 2 ? picked[1] : '');
+    this.onlyBaselineDelta.set(false);
+  }
+
+  toggleCompareProfile(profileId: string): void {
+    const cur = this.selectedCompareProfiles();
+    if (cur.includes(profileId)) {
+      if (cur.length <= 1) return; // keep at least 1 model visible
+      const next = cur.filter((x) => x !== profileId);
+      this.selectedCompareProfiles.set(next);
+      if (this.baselineCompareProfile() === profileId) {
+        this.baselineCompareProfile.set(next.length >= 2 ? next[1] : '');
+      }
+    } else {
+      const next = [...cur, profileId].sort(
+        (a, b) => this.modelSortRank(b) - this.modelSortRank(a)
+      );
+      this.selectedCompareProfiles.set(next);
+      if (!this.baselineCompareProfile() && next.length >= 2) {
+        this.baselineCompareProfile.set(next[1]);
+      }
+    }
+  }
+
+  selectLatestCompareProfiles(count: number): void {
+    const runs = this.savedModelRuns();
+    const picked = (count <= 0 ? runs : runs.slice(0, count)).map((r) => r.modelProfileId);
+    this.selectedCompareProfiles.set(picked);
+    this.baselineCompareProfile.set(picked.length >= 2 ? picked[1] : '');
+  }
+
+  setBaselineProfile(profileId: string): void {
+    this.baselineCompareProfile.set(profileId);
+    if (!profileId) {
+      this.onlyBaselineDelta.set(false);
+    }
+  }
+
+  modelSortRank(profileId: string): number {
+    const p = (profileId || '').toLowerCase();
+    if (p.includes('phi4mini-v6-q8')) return 65;
+    if (p.includes('phi4mini-v6')) return 60;
+    if (p.includes('phi4mini-v5-q8')) return 55;
+    if (p.includes('phi4mini-v5')) return 50;
+    if (p.includes('phi4mini-v4-q8')) return 45;
+    if (p.includes('phi4mini-v4')) return 40;
+    if (p.includes('phi4mini-v3-q8')) return 35;
+    if (p.includes('phi4mini-v3')) return 30;
+    if (p.includes('qwen3b-v3')) return 25;
+    if (p.includes('qwen3b-v2')) return 20;
+    if (p.includes('phi4mini-v2')) return 15;
+    if (p.includes('llama31')) return 10;
+    return 5;
+  }
+
   shortModelLabel(profileId: string): string {
-    if (profileId.includes('phi4mini-v3-q8')) return 'Phi-4-mini v3 (Q8_0)';
-    if (profileId.includes('phi4mini-v3')) return 'Phi-4-mini v3 (PyTorch)';
-    if (profileId.includes('qwen3b-v3')) return 'Qwen2.5-3B v3';
-    if (profileId.includes('qwen3b-v2')) return 'Qwen2.5-3B v2';
-    if (profileId.includes('phi4mini-v2')) return 'Phi-4-mini v2';
+    if (profileId.includes('phi4mini-v6-q8')) return 'Phi-4 v6 (Q8)';
+    if (profileId.includes('phi4mini-v5-q8')) return 'Phi-4 v5 (Q8)';
+    if (profileId.includes('phi4mini-v4-q8')) return 'Phi-4 v4 (Q8)';
+    if (profileId.includes('phi4mini-v3-q8')) return 'Phi-4 v3 (Q8)';
+    if (profileId.includes('phi4mini-v3')) return 'Phi-4 v3 (HF)';
+    if (profileId.includes('qwen3b-v3')) return 'Qwen3B v3';
+    if (profileId.includes('qwen3b-v2')) return 'Qwen3B v2';
+    if (profileId.includes('phi4mini-v2')) return 'Phi-4 v2';
     if (profileId.includes('llama31')) return 'llama3.1 (1-shot)';
     return profileId;
+  }
+
+  shortTemplateLabel(tpl: string | null | undefined): string {
+    if (!tpl) return '';
+    switch (tpl) {
+      case 'CARGOSMART_OOCL_COSCO':
+        return 'OOCL/COSCO';
+      case 'KMTC_TEMPLATE':
+        return 'KMTC';
+      case 'IAL_TEMPLATE':
+        return 'IAL';
+      case 'ZIM_TEMPLATE':
+        return '🔒 ZIM (未見)';
+      case 'SITC_TEMPLATE_A':
+        return 'SITC';
+      case 'TSL_TEMPLATE_A':
+        return 'TSL_A';
+      case 'TSL_TEMPLATE_B':
+        return 'TSL_B';
+      default:
+        return tpl;
+    }
+  }
+
+  sortedRunPills(item: ExtractionResultSummary) {
+    return [...(item.modelRuns ?? [])].sort(
+      (a, b) => this.modelSortRank(b.modelProfileId) - this.modelSortRank(a.modelProfileId)
+    );
+  }
+
+  isBestRun(item: ExtractionResultSummary, mr: { success: boolean; leafNormF1?: number | null }): boolean {
+    if (!mr.success || mr.leafNormF1 == null) return false;
+    const runs = (item.modelRuns ?? []).filter((r) => r.success && r.leafNormF1 != null);
+    if (runs.length < 2) return false;
+    const maxF1 = Math.max(...runs.map((r) => r.leafNormF1!));
+    return mr.leafNormF1 >= maxF1 - 1e-6;
   }
 
   formatF1(f1: number | null | undefined): string {

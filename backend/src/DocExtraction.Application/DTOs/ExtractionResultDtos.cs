@@ -8,6 +8,9 @@ public sealed class ExtractionResultListResponse
     public int Total { get; set; }
     public int Page { get; set; }
     public int PageSize { get; set; }
+    public List<string> AvailableTemplateGroups { get; set; } = new();
+    public List<string> AvailableModelProfiles { get; set; } = new();
+    public List<string> AvailableSourceTags { get; set; } = new();
     public List<ExtractionResultSummaryDto> Items { get; set; } = new();
 }
 
@@ -19,6 +22,7 @@ public sealed class ExtractionResultSummaryDto
     public string TargetSchema { get; set; } = string.Empty;
     public string SchemaVersion { get; set; } = string.Empty;
     public string Status { get; set; } = string.Empty;
+    public string IngestionSource { get; set; } = "GT_IMPORT"; // "LLM_PRIMARY" or "GT_IMPORT"
     public string? ModelName { get; set; }
     public string? ModelProfileId { get; set; }
     public string? InferenceMode { get; set; }
@@ -172,6 +176,8 @@ public sealed class TableColumnDefDto
     public bool IsConstant { get; set; }
     public bool IsMapped { get; set; }
     public bool IsRawColumn { get; set; }
+    public bool RequiresInternalMapping { get; set; }
+    public string? InternalMappingNote { get; set; }
     public string? ConstantTemplate { get; set; }
     public List<string>? AllowedValues { get; set; }
 }

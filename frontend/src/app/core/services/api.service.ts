@@ -71,6 +71,11 @@ export class ApiService {
     targetSchema?: string;
     status?: string;
     modelProfileId?: string;
+    templateGroup?: string;
+    ingestionSource?: string;
+    requiredModels?: string[];
+    goodsMode?: string;
+    sourceTag?: string;
     search?: string;
     onlyWithResults?: boolean;
     onlyMultiModel?: boolean;
@@ -81,6 +86,13 @@ export class ApiService {
     if (filters?.targetSchema) params = params.set('targetSchema', filters.targetSchema);
     if (filters?.status) params = params.set('status', filters.status);
     if (filters?.modelProfileId) params = params.set('modelProfileId', filters.modelProfileId);
+    if (filters?.templateGroup) params = params.set('templateGroup', filters.templateGroup);
+    if (filters?.ingestionSource) params = params.set('ingestionSource', filters.ingestionSource);
+    if (filters?.requiredModels && filters.requiredModels.length > 0) {
+      params = params.set('requiredModels', filters.requiredModels.join(','));
+    }
+    if (filters?.goodsMode) params = params.set('goodsMode', filters.goodsMode);
+    if (filters?.sourceTag) params = params.set('sourceTag', filters.sourceTag);
     if (filters?.search?.trim()) params = params.set('search', filters.search.trim());
     if (filters?.onlyWithResults !== undefined) {
       params = params.set('onlyWithResults', String(filters.onlyWithResults));

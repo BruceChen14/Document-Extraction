@@ -57,9 +57,13 @@ public class PromptAssemblyService
         var taskAction = ResolveTaskAction(taskId);
         var normalizedSchema = (targetSchema ?? string.Empty).Trim().ToUpperInvariant();
         var normalizedVersion = (schemaVersion ?? string.Empty).Trim();
-        var mode = string.Equals(outputFormat?.Trim(), "sparse", StringComparison.OrdinalIgnoreCase)
-            ? "EVIDENCE_STRICT_SPARSE"
-            : "EVIDENCE_STRICT";
+        var normalizedFormat = outputFormat?.Trim().ToLowerInvariant();
+        var mode = normalizedFormat switch
+        {
+            "sparse" => "EVIDENCE_STRICT_SPARSE",
+            "sparse_ref" => "EVIDENCE_STRICT_SPARSE_REF",
+            _ => "EVIDENCE_STRICT"
+        };
         return $"TASK={taskAction} SCHEMA={normalizedSchema} VERSION={normalizedVersion} MODE={mode}";
     }
 

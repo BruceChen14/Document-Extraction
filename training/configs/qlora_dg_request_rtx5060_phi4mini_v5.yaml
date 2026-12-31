@@ -1,0 +1,45 @@
+# Phase V2-6 Round 5 QLoRA Config: Microsoft Phi-4-mini-instruct (3.8B, MIT, Compact Sparse-Ref JSON)
+# Tuned for Local RTX 5060 (8 GB VRAM) + 16 GB System RAM
+# Round 5 upgrades:
+# - MODE=EVIDENCE_STRICT_SPARSE_REF: omits redundant evidence quote (-50% output tokens); C# auto-hydrates quote from blockId
+# - ALL 94/96 train docs (including 4-5 goods long emails!) fit inside <=3,913 tokens (<4096 LongRoPE short_factor!)
+# - Multi-goods oversampling (122 train rows: 32% 2-5 goods vs 7.8% in V4) eliminates single-item early-stop bias
+# - cutoff_len=4300 evaluates all 22/22 val docs (incl. 6-goods 4,200-token email) while keeping peak VRAM ~5.7 GB
+
+model_name_or_path: microsoft/Phi-4-mini-instruct
+stage: sft
+do_train: true
+finetuning_type: lora
+
+quantization_bit: 4
+quantization_method: bitsandbytes
+lora_rank: 16
+lora_alpha: 32
+lora_dropout: 0.05
+lora_target: all
+loss_chunk_size: 64
+
+train_file: training/reports/splits_dg_request_v1_r5_sparse_ref/train.jsonl
+val_file: training/reports/splits_dg_request_v1_r5_sparse_ref/val.jsonl
+completion_only_loss: true
+cutoff_len: 4300
+skip_truncated: true
+
+per_device_train_batch_size: 1
+gradient_accumulation_steps: 4
+gradient_checkpointing: true
+optim: paged_adamw_8bit
+torch_empty_cache_steps: 1
+learning_rate: 2.0e-4
+num_train_epochs: 4.0
+lr_scheduler_type: cosine
+warmup_steps: 8
+bf16: true
+eval_strategy: epoch
+save_strategy: epoch
+save_only_model: false
+save_total_limit: 4
+save_every_minutes: 30
+load_best_model_at_end: true
+seed: 42
+output_dir: training/outputs/dg_request_phi4_mini_v5

@@ -58,7 +58,12 @@ public sealed class ExtractionResultViewService
         bool onlyMultiModel = false,
         int page = 1,
         int pageSize = 30,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? templateGroup = null,
+        string? ingestionSource = null,
+        string? requiredModels = null,
+        string? goodsMode = null,
+        string? sourceTag = null)
     {
         if (page < 1) page = 1;
         if (pageSize < 1 || pageSize > 200) pageSize = 30;
@@ -83,9 +88,31 @@ public sealed class ExtractionResultViewService
             .GroupBy(r => r.DocId, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
 
+        // Collect available facet options from the schema-scoped pool for clean UI dropdowns
+        var availableTemplates = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        var availableProfiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var availableSourceTags = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var d in allDocs)
+        {
+            if (!string.IsNullOrWhiteSpace(d.TemplateGroup)) availableTemplates.Add(d.TemplateGroup.Trim());
+            if (!string.IsNullOrWhiteSpace(d.ModelProfileId)) availableProfiles.Add(d.ModelProfileId.Trim());
+        }
+        foreach (var mr in allModelRuns)
+        {
+            if (!string.IsNullOrWhiteSpace(mr.ModelProfileId)) availableProfiles.Add(mr.ModelProfileId.Trim());
+            if (!string.IsNullOrWhiteSpace(mr.SourceTag)) availableSourceTags.Add(mr.SourceTag.Trim());
+        }
+
         var filtered = new List<ExtractionResultSummaryDto>();
         var searchNorm = string.IsNullOrWhiteSpace(search) ? null : search.Trim();
         var profileNorm = string.IsNullOrWhiteSpace(modelProfileId) ? null : modelProfileId.Trim();
+        var templateNorm = string.IsNullOrWhiteSpace(templateGroup) ? null : templateGroup.Trim();
+        var sourceNorm = string.IsNullOrWhiteSpace(ingestionSource) ? null : ingestionSource.Trim().ToUpperInvariant();
+        var goodsModeNorm = string.IsNullOrWhiteSpace(goodsMode) ? null : goodsMode.Trim().ToUpperInvariant();
+        var sourceTagNorm = string.IsNullOrWhiteSpace(sourceTag) ? null : sourceTag.Trim();
+        var requiredModelList = string.IsNullOrWhiteSpace(requiredModels)
+            ? Array.Empty<string>()
+            : requiredModels.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
         foreach (var doc in allDocs)
         {
@@ -95,6 +122,9 @@ public sealed class ExtractionResultViewService
             var hasProjected = link != null;
             runsByDoc.TryGetValue(doc.DocId, out var docRuns);
             docRuns ??= new List<ModelExtractionRunRecord>();
+            var docIngestionSource = (!string.IsNullOrWhiteSpace(doc.ModelProfileId) || !string.IsNullOrWhiteSpace(doc.ModelName))
+                ? "LLM_PRIMARY"
+                : "GT_IMPORT";
 
             if (onlyWithResults && !hasDraft && !hasFinal && !hasProjected && docRuns.Count == 0)
             {
@@ -102,6 +132,23 @@ public sealed class ExtractionResultViewService
             }
 
             if (onlyMultiModel && docRuns.Count == 0)
+            {
+                continue;
+            }
+
+            if (templateNorm != null && !string.Equals(doc.TemplateGroup, templateNorm, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (sourceNorm != null)
+            {
+                if (sourceNorm == "LLM_PRIMARY" && docIngestionSource != "LLM_PRIMARY") continue;
+                if (sourceNorm == "GT_IMPORT" && docIngestionSource != "GT_IMPORT") continue;
+                if (sourceNorm == "HAS_PK_RUNS" && docRuns.Count == 0) continue;
+            }
+
+            if (sourceTagNorm != null && !docRuns.Any(r => string.Equals(r.SourceTag, sourceTagNorm, StringComparison.OrdinalIgnoreCase)))
             {
                 continue;
             }
@@ -120,11 +167,32 @@ public sealed class ExtractionResultViewService
                 }
             }
 
+            if (requiredModelList.Length > 0)
+            {
+                var allReqPresent = requiredModelList.All(req =>
+                    string.Equals(doc.ModelProfileId, req, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(doc.ModelName, req, StringComparison.OrdinalIgnoreCase) ||
+                    docRuns.Any(r =>
+                        string.Equals(r.ModelProfileId, req, StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(r.ModelName, req, StringComparison.OrdinalIgnoreCase)));
+                if (!allReqPresent)
+                {
+                    continue;
+                }
+            }
+
             var spec = _schemaRegistry.GetSpec(doc.TargetSchema, doc.SchemaVersion)
                 ?? _schemaRegistry.GetSpec(doc.TargetSchema);
 
             var issues = ParseValidationIssues(doc.ValidationErrors);
             var (headerPreview, childCounts) = BuildSummaryPreview(doc, spec);
+
+            if (goodsModeNorm != null)
+            {
+                childCounts.TryGetValue("goods", out var gCount);
+                if (goodsModeNorm == "SINGLE" && gCount != 1) continue;
+                if (goodsModeNorm == "MULTI" && gCount < 2) continue;
+            }
 
             if (searchNorm != null)
             {
@@ -152,6 +220,7 @@ public sealed class ExtractionResultViewService
                 TargetSchema = doc.TargetSchema,
                 SchemaVersion = doc.SchemaVersion,
                 Status = doc.Status.ToString(),
+                IngestionSource = docIngestionSource,
                 ModelName = doc.ModelName,
                 ModelProfileId = doc.ModelProfileId,
                 InferenceMode = doc.InferenceMode,
@@ -188,8 +257,8 @@ public sealed class ExtractionResultViewService
             });
         }
 
-        // Prioritize documents with saved multi-model runs first when onlyMultiModel is requested
-        if (onlyMultiModel)
+        // Prioritize documents with saved multi-model runs first when onlyMultiModel or requiredModels is requested
+        if (onlyMultiModel || requiredModelList.Length > 0)
         {
             filtered = filtered
                 .OrderByDescending(x => x.ModelRuns.Count)
@@ -208,6 +277,9 @@ public sealed class ExtractionResultViewService
             Total = total,
             Page = page,
             PageSize = pageSize,
+            AvailableTemplateGroups = availableTemplates.ToList(),
+            AvailableModelProfiles = availableProfiles.OrderByDescending(p => p, StringComparer.OrdinalIgnoreCase).ToList(),
+            AvailableSourceTags = availableSourceTags.ToList(),
             Items = pageItems
         };
     }
@@ -852,6 +924,8 @@ public sealed class ExtractionResultViewService
                     IsConstant = isConst,
                     IsMapped = true,
                     IsRawColumn = mapped.IsRaw,
+                    RequiresInternalMapping = !mapped.IsRaw && mapped.Field.RequiresInternalMapping,
+                    InternalMappingNote = mapped.IsRaw ? null : mapped.Field.InternalMappingNote,
                     ConstantTemplate = constTemplate,
                     AllowedValues = mapped.IsRaw ? null : mapped.Field.AllowedValues
                 });

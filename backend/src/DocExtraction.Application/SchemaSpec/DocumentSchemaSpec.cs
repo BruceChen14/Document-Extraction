@@ -202,6 +202,12 @@ public sealed class FieldSpec
 
     [JsonPropertyName("rawColumn")]
     public string? RawColumn { get; set; }
+
+    [JsonPropertyName("requiresInternalMapping")]
+    public bool RequiresInternalMapping { get; set; }
+
+    [JsonPropertyName("internalMappingNote")]
+    public string? InternalMappingNote { get; set; }
 }
 
 public sealed class DeclarativeRuleSpec

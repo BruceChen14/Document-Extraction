@@ -1,0 +1,12 @@
+# Ollama Modelfile for accelerated Phi-4-mini v4 (Q8_0 GGUF)
+# Built from `training/merge_lora.py --dequantize-nf4` -> `llama.cpp/convert_hf_to_gguf.py --outtype q8_0`
+FROM d:\Document Extraction\training\outputs\dg_request_phi4_mini_v4\dg_request_phi4_mini_v4_nf4.Q8_0.gguf
+
+TEMPLATE """{{- range .Messages }}<|{{ .Role }}|>{{ .Content }}<|end|>{{- end }}<|assistant|>"""
+
+PARAMETER stop "<|end|>"
+PARAMETER stop "<|endoftext|>"
+PARAMETER stop "<|user|>"
+PARAMETER temperature 0.0
+PARAMETER repeat_penalty 1.0
+PARAMETER num_ctx 4096

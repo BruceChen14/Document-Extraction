@@ -9,7 +9,7 @@
   "autoClassifyEligible": false,
   "validatorVersion": "2.0",
   "modelProfileOverride": "dg-request-v1-prompt-llama31",
-  "validatorPlugin": null,
+  "validatorPlugin": "dg_request_v1",
   "projectionPlugin": null,
   "header": {
     "targetTable": "POWER_AUTOMATE_DGREQUEST_HEADER",
@@ -30,7 +30,9 @@
         "description": "Partner carrier / operator identifier mentioned in the email (e.g. TSL, T.S.Lines, SITC).",
         "dataType": "string",
         "required": false,
-        "column": "REQUEST_OPERATOR"
+        "column": "REQUEST_OPERATOR",
+        "requiresInternalMapping": true,
+        "internalMappingNote": "寄件人/抬頭轉內部代碼 (TSL / SITC)"
       },
       {
         "key": "bookingRef",
@@ -88,7 +90,9 @@
           "dataType": "string",
           "regex": "^(?!\\d{2,4}[A-Za-z]?$)(?=.*[A-Za-z]{2,}).+$",
           "required": true,
-          "column": "REQUEST_VESSEL"
+          "column": "REQUEST_VESSEL",
+          "requiresInternalMapping": true,
+          "internalMappingNote": "船名全名轉 4 碼船代 (如 YM INTELLIGENT → YITL)"
         },
         {
           "key": "voyage",
@@ -97,7 +101,9 @@
           "dataType": "string",
           "regex": "^(?=.*\\d)[A-Za-z0-9\\-\\s()]{2,25}$",
           "required": true,
-          "column": "REQUEST_VOYAGE"
+          "column": "REQUEST_VOYAGE",
+          "requiresInternalMapping": true,
+          "internalMappingNote": "內部航次代碼 (如 TCX2642S / CAT2643S；轉船時取 YM 母船段)"
         },
         {
           "key": "commonVoyage",
@@ -113,7 +119,9 @@
           "description": "Port of Loading (POL) as written in the email (e.g. KRPUS, CNSKU, TAICHUNG, PHMNN).",
           "dataType": "string",
           "required": true,
-          "column": "REQUEST_LPORT"
+          "column": "REQUEST_LPORT",
+          "requiresInternalMapping": true,
+          "internalMappingNote": "裝港文字轉 UN/LOCODE (如 RIZHAO, CHINA → CNRZH)"
         },
         {
           "key": "dport",
@@ -121,7 +129,9 @@
           "description": "Discharge port or Port of Transfer. If no separate Final Destination/POD is listed, discharge port also serves as POD.",
           "dataType": "string",
           "required": true,
-          "column": "REQUEST_DPORT"
+          "column": "REQUEST_DPORT",
+          "requiresInternalMapping": true,
+          "internalMappingNote": "卸港文字轉 UN/LOCODE (如 TAICHUNG → TWTXG)"
         },
         {
           "key": "pod",
@@ -129,7 +139,9 @@
           "description": "Final destination or POD when stated; if not separately written, may match discharge port (dport).",
           "dataType": "string",
           "required": false,
-          "column": "REQUEST_POD"
+          "column": "REQUEST_POD",
+          "requiresInternalMapping": true,
+          "internalMappingNote": "目的港文字轉 UN/LOCODE"
         },
         {
           "key": "feeder",
@@ -180,7 +192,9 @@
           "dataType": "string",
           "regex": "^[A-Za-z]{2}$",
           "required": true,
-          "column": "REQUEST_CTNR_TYPE"
+          "column": "REQUEST_CTNR_TYPE",
+          "requiresInternalMapping": true,
+          "internalMappingNote": "櫃型代碼對照 (GP → DC、RH → RQ、HC → HQ)"
         }
       ],
       "rowRules": []
@@ -272,7 +286,9 @@
           "description": "Gross weight unit (e.g. KGS, KG, MT).",
           "dataType": "string",
           "required": false,
-          "column": "REQUEST_GROSS_WGT_UNIT"
+          "column": "REQUEST_GROSS_WGT_UNIT",
+          "requiresInternalMapping": true,
+          "internalMappingNote": "重量單位正規化 (KGS → KG)"
         },
         {
           "key": "netWeight",
@@ -289,7 +305,9 @@
           "description": "Net weight unit (e.g. KGS, KG, MT).",
           "dataType": "string",
           "required": false,
-          "column": "REQUEST_NET_WGT_UNIT"
+          "column": "REQUEST_NET_WGT_UNIT",
+          "requiresInternalMapping": true,
+          "internalMappingNote": "重量單位正規化 (KGS → KG)"
         },
         {
           "key": "capacity",
@@ -389,7 +407,9 @@
           "description": "Marine pollutant flag as written (e.g. Y, N, YES, NO).",
           "dataType": "string",
           "required": false,
-          "column": "REQUEST_MP"
+          "column": "REQUEST_MP",
+          "requiresInternalMapping": true,
+          "internalMappingNote": "布林旗標對照 (Y/YES → P、NO → N)"
         },
         {
           "key": "limitedQty",
@@ -397,7 +417,9 @@
           "description": "Limited quantity flag as written (e.g. Y, N, YES, NO).",
           "dataType": "string",
           "required": false,
-          "column": "REQUEST_LQ"
+          "column": "REQUEST_LQ",
+          "requiresInternalMapping": true,
+          "internalMappingNote": "限量旗標對照 (Y/LQ → YES / TLQ)"
         },
         {
           "key": "exceptedQty",

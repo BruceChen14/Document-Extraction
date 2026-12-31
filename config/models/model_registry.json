@@ -285,7 +285,82 @@
         "DG_REQUEST_V1"
       ],
       "status": "ACTIVE",
-      "notes": "Accelerated Phi-4-mini v3 (MIT): QLoRA --dequantize-nf4 BF16 merge -> official llama.cpp Q8_0 GGUF -> native Ollama (:11434, 4.7GB VRAM). 10/10 completion, 91.6% Leaf F1, 17.2s avg latency (8.2x faster than PyTorch baseline)."
+      "notes": "Accelerated Phi-4-mini v3 (MIT): QLoRA --dequantize-nf4 BF16 merge -> official llama.cpp Q8_0 GGUF -> native Ollama (:11434, 4.7GB VRAM). 10/10 completion, 91.6% Leaf F1, 17.2s avg latency (8.2x faster than PyTorch baseline). Must keep contextWindow<=4096 so llama.cpp uses Phi-4-mini LongRoPE short_factor."
+    },
+    {
+      "profileId": "dg-request-v1-lora-phi4mini-v4-q8",
+      "provider": "Ollama",
+      "modelName": "dg-request-phi4-mini:v4-q8",
+      "modelVersion": "qlora-phi4-mini-3.8b-rtx5060-v4-rpa-sparse-nf4merge-gguf-q8_0",
+      "inferenceMode": "finetuned",
+      "promptMode": "minimal",
+      "promptVersion": "MINIMAL_TASK_HEADER_V1",
+      "outputFormat": "sparse",
+      "useFewShot": false,
+      "canonicalSampleLimit": 0,
+      "useJsonSchemaFormat": false,
+      "useJsonFormat": false,
+      "temperature": 0.0,
+      "contextWindow": 4096,
+      "maxOutputTokens": 3072,
+      "applicableTasks": [
+        "shipping.document.extract"
+      ],
+      "applicableSchemas": [
+        "DG_REQUEST_V1"
+      ],
+      "status": "ACTIVE",
+      "notes": "Round 4 RPA-aligned Phi-4-mini v4 (MIT): clean RPA_FLAG_A dataset (90 train / 21 val, cutoff_len=4950, best eval_loss=0.00732 at Epoch 3) -> --dequantize-nf4 BF16 merge -> llama.cpp Q8_0 GGUF -> native Ollama (:11434, num_ctx=4096 for LongRoPE short_factor parity)."
+    },
+    {
+      "profileId": "dg-request-v1-lora-phi4mini-v5-q8",
+      "provider": "Ollama",
+      "modelName": "dg-request-phi4-mini:v5-q8",
+      "modelVersion": "qlora-phi4-mini-3.8b-rtx5060-v5-rpa-sparseref-nf4merge-gguf-q8_0",
+      "inferenceMode": "finetuned",
+      "promptMode": "minimal",
+      "promptVersion": "MINIMAL_TASK_HEADER_V1",
+      "outputFormat": "sparse_ref",
+      "useFewShot": false,
+      "canonicalSampleLimit": 0,
+      "useJsonSchemaFormat": false,
+      "useJsonFormat": false,
+      "temperature": 0.0,
+      "contextWindow": 4096,
+      "maxOutputTokens": 2560,
+      "applicableTasks": [
+        "shipping.document.extract"
+      ],
+      "applicableSchemas": [
+        "DG_REQUEST_V1"
+      ],
+      "status": "ACTIVE",
+      "notes": "Round 5 Compact Sparse-Ref Phi-4-mini v5 (MIT): omits redundant evidence quote (-50% output tokens, auto-hydrated by C# via blockId) + multi-goods oversampling (32% 2-5 goods, 100% <=4096 tokens) -> --dequantize-nf4 BF16 merge -> llama.cpp Q8_0 GGUF -> native Ollama (:11434, num_ctx=4096)."
+    },
+    {
+      "profileId": "dg-request-v1-lora-phi4mini-v6-q8",
+      "provider": "Ollama",
+      "modelName": "dg-request-phi4-mini:v6-q8",
+      "modelVersion": "qlora-phi4-mini-3.8b-rtx5060-v6-multitemplate-sparseref-nf4merge-gguf-q8_0",
+      "inferenceMode": "finetuned",
+      "promptMode": "minimal",
+      "promptVersion": "MINIMAL_TASK_HEADER_V1",
+      "outputFormat": "sparse_ref",
+      "useFewShot": false,
+      "canonicalSampleLimit": 0,
+      "useJsonSchemaFormat": false,
+      "useJsonFormat": false,
+      "temperature": 0.0,
+      "contextWindow": 4096,
+      "maxOutputTokens": 2560,
+      "applicableTasks": [
+        "shipping.document.extract"
+      ],
+      "applicableSchemas": [
+        "DG_REQUEST_V1"
+      ],
+      "status": "ACTIVE",
+      "notes": "Round 6 Multi-Template Balanced Phi-4-mini v6 (MIT): 6 balanced templates (OOCL/COSCO, KMTC, IAL, SITC w/ multi-goods, TSL_A downsampled, TSL_B), 0x oversampling, SEGGROUP support, ZIM locked unseen -> --dequantize-nf4 BF16 merge -> llama.cpp Q8_0 GGUF -> native Ollama (:11434, num_ctx=4096)."
     },
     {
       "profileId": "si-v1-prompt-qwen25coder",

@@ -135,6 +135,31 @@ class TestDocxAndMsgParser(unittest.TestCase):
             self.assertTrue(Path(supported[0].saved_path).exists())
             self.assertTrue(Path(supported[1].saved_path).exists())
 
+    def test_msg_parser_falls_back_to_plain_body_when_html_decode_fails(self):
+        class _BadHtmlMsg(_FakeMsg):
+            @property
+            def htmlBody(self):
+                raise UnicodeDecodeError("cp949", b"\xb7", 0, 1, "incomplete multibyte sequence")
+
+            @htmlBody.setter
+            def htmlBody(self, _value):
+                pass
+
+        with tempfile.TemporaryDirectory() as tmp:
+            msg_path = Path(tmp) / "kmtc_cp949.msg"
+            msg_path.write_bytes(b"placeholder-msg-bytes")
+
+            with patch("document_parser.msg_parser.extract_msg.Message", return_value=_BadHtmlMsg()):
+                repr_obj = parse_msg_document(
+                    file_path=msg_path,
+                    doc_id="DOC-MSG-CP949",
+                    target_schema="DG_REQUEST_V1",
+                )
+
+            self.assertEqual(repr_obj.source_type, "EMAIL")
+            self.assertIn("DG-2026-01", repr_obj.email.latest_body_text)
+            self.assertTrue(any("HTML body decode fallback" in w for w in repr_obj.warnings))
+
 
 if __name__ == "__main__":
     unittest.main()

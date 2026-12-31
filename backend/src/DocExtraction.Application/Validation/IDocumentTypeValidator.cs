@@ -9,6 +9,7 @@ namespace DocExtraction.Application.Validation;
 public sealed class DocumentTypeValidationContext
 {
     public required DocumentSchemaSpec Spec { get; init; }
+    public DocumentRepresentationDto? Representation { get; init; }
     public required JsonElement DraftRoot { get; init; }
     public required Dictionary<string, object?> NormalizedData { get; init; }
     public required Dictionary<string, double?> HeaderNumericValues { get; init; }

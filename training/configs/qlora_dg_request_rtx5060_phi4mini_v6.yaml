@@ -1,0 +1,46 @@
+# Phase V2-6 Round 6 QLoRA Config: Microsoft Phi-4-mini-instruct (3.8B, MIT, Multi-Template Balanced Sparse-Ref)
+# Tuned for Local RTX 5060 (8 GB VRAM) + 16 GB System RAM
+# Round 6 upgrades:
+# - 6 balanced training templates: CARGOSMART_OOCL_COSCO, KMTC_TEMPLATE, IAL_TEMPLATE, SITC_TEMPLATE_A (now with multi-goods!), TSL_TEMPLATE_A (downsampled), TSL_TEMPLATE_B
+# - 100% unique real emails (NO 3x-4x brute-force oversampling), incl. SEGGROUP & multi-goods across all templates
+# - ZIM_TEMPLATE 100% locked out of train/val as permanent Out-of-Template generalization benchmark
+# - MODE=EVIDENCE_STRICT_SPARSE_REF, all train rows <= 4,096 tokens (< LongRoPE short_factor, peak VRAM ~5.7 GB)
+# - 3.0 epochs (avoids v5 epoch-4 memorization while matching ~480-540 sample-passes in ~45-55 min)
+
+model_name_or_path: microsoft/Phi-4-mini-instruct
+stage: sft
+do_train: true
+finetuning_type: lora
+
+quantization_bit: 4
+quantization_method: bitsandbytes
+lora_rank: 16
+lora_alpha: 32
+lora_dropout: 0.05
+lora_target: all
+loss_chunk_size: 32
+
+train_file: training/reports/splits_dg_request_v1_r6_multi_template/train.jsonl
+val_file: training/reports/splits_dg_request_v1_r6_multi_template/val.jsonl
+completion_only_loss: true
+cutoff_len: 3920
+skip_truncated: true
+
+per_device_train_batch_size: 1
+gradient_accumulation_steps: 4
+gradient_checkpointing: true
+optim: paged_adamw_8bit
+torch_empty_cache_steps: 1
+learning_rate: 2.0e-4
+num_train_epochs: 3.0
+lr_scheduler_type: cosine
+warmup_steps: 8
+bf16: true
+eval_strategy: epoch
+save_strategy: epoch
+save_only_model: false
+save_total_limit: 3
+save_every_minutes: 30
+load_best_model_at_end: true
+seed: 42
+output_dir: training/outputs/dg_request_phi4_mini_v6

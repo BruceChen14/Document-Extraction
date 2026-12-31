@@ -177,8 +177,54 @@
 .lg-ok { background: #dcfce7; color: #166534; }
 .lg-miss { background: #fee2e2; color: #991b1b; }
 .lg-extra { background: #fef3c7; color: #92400e; }
+.lg-map { background: #e0f2fe; color: #075985; border: 1px solid #bae6fd; }
+.tag-cs-map { background: #e0f2fe; color: #0369a1; border: 1px solid #7dd3fc; font-weight: 600; margin-left: 4px; }
+.map-note-sub { font-size: 10px; color: #0369a1; margin-top: 2px; line-height: 1.3; }
+.row-internal-map td:first-child { border-left: 3px solid #0284c7; }
+.score-split { display: flex; flex-wrap: wrap; gap: 5px; font-size: 11px; margin-top: 2px; }
+.split-pill { padding: 2px 6px; border-radius: 4px; font-weight: 600; }
+.split-direct { background: #dcfce7; color: #166534; border: 1px solid #bbf7d0; }
+.split-all { background: #e0f2fe; color: #075985; border: 1px solid #bae6fd; }
 .gt-col-head, .gt-cell { background: #f8fafc; border-right: 2px solid var(--border-strong) !important; }
 .cmp-match { background: #f0fdf4; }
 .cmp-miss { background: #fef2f2; }
 .cmp-extra { background: #fffbeb; }
 .cmp-icon { font-size: 11px; margin-right: 3px; }
+
+/* Phase D: Multi-Template Filter Bar, Provenance Badges & Compare Model Picker */
+.filter-toolbar { flex-direction: column; align-items: stretch; gap: 10px; }
+.toolbar-top-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.model-filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px dashed var(--border); }
+.model-filter-label { font-size: 11px; font-weight: 600; color: var(--text-secondary); }
+.model-filter-chips { display: flex; flex-wrap: wrap; gap: 5px; flex: 1; }
+.model-filter-chip { padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border-strong); background: #fff; font-size: 11px; font-weight: 600; color: var(--text-secondary); cursor: pointer; transition: all 0.12s; }
+.model-filter-chip:hover { border-color: #8b5cf6; color: #5b21b6; }
+.model-filter-chip.active { background: #6d28d9; border-color: #6d28d9; color: #fff; }
+
+.tpl-chip { background: #ecfeff; border-color: #a5f3fc; color: #0e7490; font-weight: 600; }
+.tpl-chip.tpl-unseen { background: #fff7ed; border-color: #fdba74; color: #c2410c; }
+.multi-goods-chip { background: #fef3c7; border-color: #fcd34d; color: #92400e; font-weight: 600; }
+.pk-mini-pill.pk-best { background: #dcfce7; border-color: #86efac; color: #166534; }
+
+.compare-picker-bar { padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; background: #faf5ff; border-color: #ddd6fe; }
+.picker-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.picker-baseline-row { padding-top: 6px; border-top: 1px dashed #ddd6fe; }
+.picker-label { font-size: 12px; font-weight: 600; color: #4c1d95; display: inline-flex; align-items: center; gap: 6px; }
+.picker-chips { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; }
+.picker-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 6px; border: 1px solid #c4b5fd; background: #fff; font-size: 11px; font-weight: 600; color: #5b21b6; cursor: pointer; }
+.picker-chip.active { background: #6d28d9; border-color: #6d28d9; color: #fff; }
+.picker-chip.is-baseline { box-shadow: 0 0 0 2px #f59e0b; }
+.picker-f1 { font-family: ui-monospace, monospace; font-size: 10px; opacity: 0.85; }
+.picker-quick-btns { display: flex; gap: 5px; }
+.baseline-select { padding: 3px 8px; border: 1px solid #c4b5fd; border-radius: 5px; font-size: 12px; background: #fff; color: var(--text-primary); }
+.baseline-tag { font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px; background: #fef3c7; color: #92400e; margin-left: 4px; }
+.score-card.score-baseline { border-left-color: #f59e0b; }
+.col-baseline { background: #fffbeb !important; }
+
+.lg-imp { background: #bbf7d0; color: #14532d; font-weight: 700; }
+.lg-reg { background: #fecaca; color: #7f1d1d; font-weight: 700; }
+.cmp-improved { box-shadow: inset 3px 0 0 #16a34a; }
+.cmp-regressed { box-shadow: inset 3px 0 0 #dc2626; }
+.delta-badge { display: inline-block; margin-left: 5px; padding: 0 5px; border-radius: 4px; font-size: 10px; font-weight: 700; vertical-align: middle; }
+.delta-imp { background: #16a34a; color: #fff; }
+.delta-reg { background: #dc2626; color: #fff; }

@@ -11,6 +11,7 @@ from document_parser.email_parser import (
     _EmailHtmlParser,
     _parse_address_list,
     _sanitize_filename,
+    split_html_inline_quote_items,
     split_plain_text_quote,
 )
 from document_parser.pdf_parser import FileCorruptedError
@@ -48,13 +49,61 @@ def parse_msg_document(
     except Exception as exc:
         raise FileCorruptedError(f"Failed to open MSG file '{path.name}': {exc}") from exc
 
+    warnings: list[str] = []
+
+    def _safe_header_str(attr_name: str) -> Optional[str]:
+        try:
+            val = getattr(msg, attr_name, None)
+            return str(val).strip() if val else None
+        except (UnicodeDecodeError, LookupError, ValueError) as exc:
+            warnings.append(f"Header '{attr_name}' decode fallback applied: {exc}")
+            # Fallback to raw internet header if present
+            try:
+                hdr_obj = getattr(msg, "header", None)
+                if hdr_obj is not None:
+                    raw_val = hdr_obj.get(attr_name)
+                    if raw_val:
+                        return str(raw_val).strip()
+            except Exception:
+                pass
+            return None
+
+    def _safe_address_list(attr_name: str) -> list[str]:
+        try:
+            raw_val = getattr(msg, attr_name, None)
+            return _parse_address_list(raw_val)
+        except (UnicodeDecodeError, LookupError, ValueError) as exc:
+            warnings.append(f"Header '{attr_name}' address decode fallback applied: {exc}")
+            fallback: list[str] = []
+            try:
+                target_type = 1 if attr_name == "to" else (2 if attr_name == "cc" else None)
+                for rec in getattr(msg, "recipients", None) or []:
+                    rec_type = getattr(rec, "type", None)
+                    if target_type is not None and rec_type is not None:
+                        try:
+                            if int(rec_type) != target_type:
+                                continue
+                        except Exception:
+                            pass
+                    email_addr = getattr(rec, "email", None)
+                    name = getattr(rec, "name", None)
+                    if name and email_addr and str(name).strip() != str(email_addr).strip():
+                        fallback.append(f"{str(name).strip()} <{str(email_addr).strip()}>")
+                    elif email_addr:
+                        fallback.append(str(email_addr).strip())
+                    elif name:
+                        fallback.append(str(name).strip())
+            except Exception:
+                pass
+            return fallback
+
     try:
-        subject = str(msg.subject).strip() if msg.subject else None
-        sender = str(msg.sender).strip() if msg.sender else None
-        to_list = _parse_address_list(msg.to)
-        cc_list = _parse_address_list(msg.cc)
-        sent_date = str(msg.date).strip() if msg.date else None
-        message_id = str(msg.messageId).strip() if getattr(msg, "messageId", None) else None
+        subject = _safe_header_str("subject")
+        sender = _safe_header_str("sender")
+        to_list = _safe_address_list("to")
+        cc_list = _safe_address_list("cc")
+        sent_date = _safe_header_str("date")
+        message_id = _safe_header_str("messageId")
 
         headers = EmailHeaders(
             subject=subject,
@@ -66,14 +115,24 @@ def parse_msg_document(
         )
 
         raw_html = None
-        if getattr(msg, "htmlBody", None):
-            hb = msg.htmlBody
-            raw_html = hb.decode("utf-8", errors="replace") if isinstance(hb, (bytes, bytearray)) else str(hb)
+        try:
+            hb = getattr(msg, "htmlBody", None)
+            if hb:
+                raw_html = hb.decode("utf-8", errors="replace") if isinstance(hb, (bytes, bytearray)) else str(hb)
+        except Exception as exc:
+            warnings.append(f"HTML body decode fallback to plain text: {exc}")
+            raw_html = None
 
-        raw_plain = str(msg.body) if getattr(msg, "body", None) else ""
+        raw_plain = ""
+        try:
+            pb = getattr(msg, "body", None)
+            if pb:
+                raw_plain = pb.decode("utf-8", errors="replace") if isinstance(pb, (bytes, bytearray)) else str(pb)
+        except Exception as exc:
+            warnings.append(f"Plain body decode fallback applied: {exc}")
+            raw_plain = ""
 
         attachments: list[AttachmentMetadata] = []
-        warnings: list[str] = []
 
         if attachments_dir:
             att_dir_path = Path(attachments_dir)
@@ -143,9 +202,14 @@ def parse_msg_document(
         parser.close()
         sanitized_html = "".join(parser.sanitized_parts).strip()
 
+        latest_items, quoted_items = split_html_inline_quote_items(
+            parser.latest_items,
+            parser.quoted_items,
+        )
+
         latest_lines: list[str] = []
         cursor = 0
-        for item in parser.latest_items:
+        for item in latest_items:
             txt = item["text"]
             start = cursor
             end = start + len(txt)
@@ -194,7 +258,7 @@ def parse_msg_document(
 
         quoted_lines: list[str] = []
         q_cursor = 0
-        for item in parser.quoted_items:
+        for item in quoted_items:
             txt = item["text"]
             start = q_cursor
             end = start + len(txt)

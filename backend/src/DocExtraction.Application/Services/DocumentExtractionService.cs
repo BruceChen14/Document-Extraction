@@ -261,7 +261,7 @@ public class DocumentExtractionService
         }
 
         var rawDraft = providerResult.NormalizedJson ?? providerResult.RawResponseContent;
-        doc.DraftJson = MaybeHydrateSparseJson(rawDraft, doc.TargetSchema, doc.SchemaVersion, settings.OutputFormat);
+        doc.DraftJson = MaybeHydrateSparseJson(rawDraft, doc.TargetSchema, doc.SchemaVersion, settings.OutputFormat, representation);
 
         var okEvent = doc.TransitionTo(
             DocumentStatus.EXTRACTED,
@@ -403,7 +403,7 @@ public class DocumentExtractionService
             CanonicalSampleCount = assembled.CanonicalSampleCount,
             DurationMs = providerResult.DurationMs,
             DraftJson = providerResult.Success
-                ? MaybeHydrateSparseJson(providerResult.NormalizedJson ?? providerResult.RawResponseContent, targetSchema, schemaVersion, settings.OutputFormat)
+                ? MaybeHydrateSparseJson(providerResult.NormalizedJson ?? providerResult.RawResponseContent, targetSchema, schemaVersion, settings.OutputFormat, representation)
                 : null,
             ErrorCode = providerResult.ErrorCode,
             ErrorMessage = providerResult.ErrorMessage,
@@ -508,11 +508,17 @@ public class DocumentExtractionService
         };
     }
 
-    private string? MaybeHydrateSparseJson(string? json, string targetSchema, string schemaVersion, string outputFormat)
+    private string? MaybeHydrateSparseJson(
+        string? json,
+        string targetSchema,
+        string schemaVersion,
+        string outputFormat,
+        DocumentRepresentationDto? representation = null)
     {
-        if (string.IsNullOrWhiteSpace(json) ||
-            !string.Equals(outputFormat, "sparse", StringComparison.OrdinalIgnoreCase) ||
-            _schemaRegistry == null)
+        var isSparse = string.Equals(outputFormat, "sparse", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(outputFormat, "sparse_ref", StringComparison.OrdinalIgnoreCase);
+
+        if (string.IsNullOrWhiteSpace(json) || !isSparse || _schemaRegistry == null)
         {
             return json;
         }
@@ -523,7 +529,7 @@ public class DocumentExtractionService
             return json;
         }
 
-        return SparseExtractionHydrator.HydrateToFullSchema(json, spec, targetSchema, schemaVersion);
+        return SparseExtractionHydrator.HydrateToFullSchema(json, spec, targetSchema, schemaVersion, representation);
     }
 
     private sealed class EffectiveExtractionSettings

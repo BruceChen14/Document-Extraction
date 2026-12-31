@@ -154,12 +154,16 @@ def train_from_config(
     resume_from_checkpoint: Optional[str] = None,
     save_every_minutes_override: Optional[float] = None,
 ) -> int:
+    # Mitigate CUDA caching-allocator fragmentation across variable-length samples on 8 GB Windows WDDM GPUs.
+    # Must be set before importing torch so the CUDA allocator picks it up at initialization.
+    os.environ.setdefault("PYTORCH_ALLOC_CONF", "max_split_size_mb:128")
+
     import yaml
     import torch
     import torch.nn.functional as F
     from torch.utils.checkpoint import checkpoint as grad_checkpoint
     from datasets import Dataset
-    from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
+    from peft import LoraConfig, get_peft_model
     from transformers import (
         AutoModelForCausalLM,
         AutoTokenizer,
@@ -317,6 +321,7 @@ def train_from_config(
         "logging_steps": int(cfg.get("logging_steps", 1)),
         "save_strategy": save_strategy,
         "save_total_limit": int(cfg.get("save_total_limit", 4)),
+        "save_only_model": bool(cfg.get("save_only_model", False)),
         "report_to": "none",
         "remove_unused_columns": False,
         "prediction_loss_only": True,
@@ -345,6 +350,13 @@ def train_from_config(
         ta_kwargs["evaluation_strategy"] = ta_kwargs.pop("eval_strategy")
     if "gradient_checkpointing_kwargs" in ta_sig:
         ta_kwargs["gradient_checkpointing_kwargs"] = {"use_reentrant": False}
+    torch_empty_cache_steps = cfg.get("torch_empty_cache_steps", 1)
+    if (
+        torch_empty_cache_steps is not None
+        and int(torch_empty_cache_steps) > 0
+        and "torch_empty_cache_steps" in ta_sig
+    ):
+        ta_kwargs["torch_empty_cache_steps"] = int(torch_empty_cache_steps)
 
     ta_kwargs = {k: v for k, v in ta_kwargs.items() if k in ta_sig}
     training_args = TrainingArguments(**ta_kwargs)
@@ -370,20 +382,20 @@ def train_from_config(
             outputs = base.model(**model_inputs, use_cache=False)
             hidden_states = outputs[0]
 
-            shift_hidden = hidden_states[:, :-1, :].contiguous()
-            shift_labels = labels[:, 1:].contiguous()
+            shift_labels = labels[:, 1:]
             valid_mask = shift_labels != -100
-            valid_hidden = shift_hidden[valid_mask]
+            valid_hidden = hidden_states[:, :-1, :][valid_mask]
             valid_labels = shift_labels[valid_mask]
+            del outputs, hidden_states, shift_labels, valid_mask
 
             total_tokens = int(valid_labels.numel())
             if total_tokens == 0:
-                loss = hidden_states.sum() * 0.0
+                loss = valid_hidden.sum() * 0.0
                 return (loss, {"loss": loss}) if return_outputs else loss
 
             lm_head = base.lm_head
             chunk_size = int(cfg.get("loss_chunk_size", 64))
-            total_loss = hidden_states.new_zeros((), dtype=torch.float32)
+            total_loss = valid_hidden.new_zeros((), dtype=torch.float32)
 
             def _chunk_ce(h_chunk, y_chunk):
                 logits = lm_head(h_chunk.to(lm_head.weight.dtype)).float()
@@ -399,6 +411,8 @@ def train_from_config(
                 total_loss = total_loss + chunk_loss
 
             loss = total_loss / float(total_tokens)
+            if not model.training:
+                del valid_hidden, valid_labels
             return (loss, {"loss": loss}) if return_outputs else loss
 
     save_every_minutes = (
@@ -467,7 +481,32 @@ def train_from_config(
                 )
             return control
 
+    class CudaCacheCleanupCallback(TrainerCallback):
+        """Releases fragmented CUDA caching-allocator blocks between micro-batches/steps/evals to prevent WDDM RAM spillover."""
+
+        @staticmethod
+        def _flush() -> None:
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+
+        def on_substep_end(self, args, state, control, **kwargs):
+            self._flush()
+            return control
+
+        def on_step_end(self, args, state, control, **kwargs):
+            self._flush()
+            return control
+
+        def on_evaluate(self, args, state, control, **kwargs):
+            self._flush()
+            return control
+
+        def on_save(self, args, state, control, **kwargs):
+            self._flush()
+            return control
+
     callbacks = [
+        CudaCacheCleanupCallback(),
         PeriodicTimeSaveCallback(save_every_minutes),
         BestAdapterBackupCallback(output_dir / "best_adapter", tokenizer),
     ]

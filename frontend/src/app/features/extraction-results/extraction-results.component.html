@@ -1,64 +1,111 @@
 <div class="results-page">
   <!-- Top Filter Bar -->
   <div class="card filter-toolbar">
-    <div class="toolbar-title">
-      <h2>Model Extraction Results</h2>
-      <span class="subtitle">Table-column view driven by schema DDL &amp; spec definitions</span>
-    </div>
+    <div class="toolbar-top-row">
+      <div class="toolbar-title">
+        <h2>Model Extraction Results</h2>
+        <span class="subtitle">Table-column view · 多版型信件來源篩選與多模型版本對比</span>
+      </div>
 
-    <div class="filter-controls">
-      <select [ngModel]="selectedSchema()" (ngModelChange)="selectedSchema.set($event); loadList(false)" aria-label="Filter by schema">
-        <option value="">All Schemas</option>
-        @for (s of schemas(); track s.targetSchema) {
-          <option [value]="s.targetSchema">{{ s.targetSchema }} ({{ s.displayName }})</option>
+      <div class="filter-controls">
+        <select [ngModel]="selectedSchema()" (ngModelChange)="selectedSchema.set($event); loadList(false)" aria-label="Filter by schema">
+          <option value="">All Schemas</option>
+          @for (s of schemas(); track s.targetSchema) {
+            <option [value]="s.targetSchema">{{ s.targetSchema }} ({{ s.displayName }})</option>
+          }
+        </select>
+
+        <select [ngModel]="selectedTemplate()" (ngModelChange)="selectedTemplate.set($event); selectedDocId.set(null); loadList(true)" aria-label="Filter by template">
+          <option value="">全部版型 (Templates)</option>
+          @for (tpl of availableTemplates(); track tpl) {
+            <option [value]="tpl">{{ shortTemplateLabel(tpl) }} ({{ tpl }})</option>
+          }
+        </select>
+
+        <select [ngModel]="selectedIngestionSource()" (ngModelChange)="selectedIngestionSource.set($event); selectedDocId.set(null); loadList(true)" aria-label="Filter by ingestion source">
+          <option value="">全部入庫來源</option>
+          <option value="LLM_PRIMARY">🤖 透過 LLM 主流程進入</option>
+          <option value="GT_IMPORT">📋 GT / 範本批次匯入</option>
+          <option value="HAS_PK_RUNS">⚖ 已有模型 PK 紀錄</option>
+        </select>
+
+        <select [ngModel]="selectedGoodsMode()" (ngModelChange)="selectedGoodsMode.set($event); selectedDocId.set(null); loadList(true)" aria-label="Filter by goods count">
+          <option value="">單/多貨品</option>
+          <option value="SINGLE">單貨品 (1 good)</option>
+          <option value="MULTI">多貨品 (2+ goods)</option>
+        </select>
+
+        @if (availableSourceTags().length > 0) {
+          <select [ngModel]="selectedSourceTag()" (ngModelChange)="selectedSourceTag.set($event); selectedDocId.set(null); loadList(true)" aria-label="Filter by benchmark batch">
+            <option value="">全部考卷/批次</option>
+            @for (tag of availableSourceTags(); track tag) {
+              <option [value]="tag">{{ tag }}</option>
+            }
+          </select>
         }
-      </select>
 
-      <select [ngModel]="selectedStatus()" (ngModelChange)="selectedStatus.set($event); loadList(false)" aria-label="Filter by status">
-        @for (st of statusOptions; track st) {
-          <option [value]="st">{{ st || 'All Statuses' }}</option>
-        }
-      </select>
+        <select [ngModel]="selectedStatus()" (ngModelChange)="selectedStatus.set($event); loadList(false)" aria-label="Filter by status">
+          @for (st of statusOptions; track st) {
+            <option [value]="st">{{ st || 'All Statuses' }}</option>
+          }
+        </select>
 
-      <select [ngModel]="selectedModelFilter()" (ngModelChange)="selectedModelFilter.set($event); loadList(false)" aria-label="Filter by model profile">
-        <option value="">All Models</option>
-        @for (m of allModels(); track m.profileId) {
-          <option [value]="m.profileId">{{ m.profileId }} ({{ m.modelName }})</option>
-        }
-      </select>
-
-      <input
-        type="text"
-        class="search-input"
-        placeholder="Search Doc ID, Filename, Booking Ref..."
-        [ngModel]="searchQuery()"
-        (ngModelChange)="searchQuery.set($event)"
-        (keyup.enter)="loadList(false)"
-      />
-
-      <label class="toggle-check">
         <input
-          type="checkbox"
-          [ngModel]="onlyWithResults()"
-          (ngModelChange)="onlyWithResults.set($event); loadList(false)"
+          type="text"
+          class="search-input"
+          placeholder="Search Doc ID, Filename, Booking Ref..."
+          [ngModel]="searchQuery()"
+          (ngModelChange)="searchQuery.set($event)"
+          (keyup.enter)="loadList(false)"
         />
-        Extracted Only
-      </label>
 
-      <button
-        type="button"
-        class="btn btn-sm pk-filter-btn"
-        [class.active]="onlyMultiModel()"
-        (click)="toggleMultiModelFilter()"
-        title="Show documents with multi-model PK runs (Phi-4-mini v3 vs Qwen2.5-3B v3 vs llama3.1)"
-      >
-        ⚖ Multi-Model PK
-      </button>
+        <label class="toggle-check">
+          <input
+            type="checkbox"
+            [ngModel]="onlyWithResults()"
+            (ngModelChange)="onlyWithResults.set($event); loadList(false)"
+          />
+          Extracted Only
+        </label>
 
-      <button type="button" class="btn btn-primary btn-sm" (click)="loadList(false)" [disabled]="listLoading()">
-        ↻ Refresh
-      </button>
+        @if (hasActiveFilters()) {
+          <button type="button" class="btn btn-sm" (click)="clearAllFilters()">✕ 清除篩選</button>
+        }
+
+        <button type="button" class="btn btn-primary btn-sm" (click)="loadList(false)" [disabled]="listLoading()">
+          ↻ Refresh
+        </button>
+      </div>
     </div>
+
+    <!-- Row 2: Model Version Presence Filter Chips (Intersection) -->
+    @if (availableModelProfiles().length > 0) {
+      <div class="model-filter-bar">
+        <span class="model-filter-label">篩選包含模型（可多選交集，例如同時勾 v5 + v6）：</span>
+        <div class="model-filter-chips">
+          @for (pid of availableModelProfiles(); track pid) {
+            <button
+              type="button"
+              class="model-filter-chip"
+              [class.active]="selectedRequiredModels().includes(pid)"
+              (click)="toggleRequiredModelFilter(pid)"
+              [title]="pid"
+            >
+              @if (selectedRequiredModels().includes(pid)) { ✓ } {{ shortModelLabel(pid) }}
+            </button>
+          }
+        </div>
+        <button
+          type="button"
+          class="btn btn-sm pk-filter-btn"
+          [class.active]="onlyMultiModel()"
+          (click)="toggleMultiModelFilter()"
+          title="僅顯示有多模型 PK 紀錄的信件"
+        >
+          ⚖ Multi-Model PK
+        </button>
+      </div>
+    }
   </div>
 
   <!-- Disconnected / Offline PC Backend Helper -->
@@ -122,25 +169,34 @@
             </div>
 
             <div class="doc-meta-chips">
-              <span class="chip schema-chip">{{ item.targetSchema }}</span>
               @if (item.modelProfileId || item.modelName) {
-                <span class="chip model-chip" [title]="'Model: ' + (item.modelName || '') + ' / Profile: ' + (item.modelProfileId || '')">
-                  🤖 {{ item.modelName || item.modelProfileId }}
+                <span class="chip model-chip" [title]="'主流程模型: ' + (item.modelName || '') + ' / Profile: ' + (item.modelProfileId || '')">
+                  🤖 主流程: {{ shortModelLabel(item.modelProfileId || item.modelName || '') }}
                 </span>
               } @else {
-                <span class="chip import-chip" title="No LLM model recorded on this document (Manual / Template GT import)">
-                  📋 Template/GT Import
+                <span class="chip import-chip" title="透過 GT / 範本批次匯入（尚未經過主流程 LLM 抽取）">
+                  📋 GT 基準匯入
                 </span>
               }
               @if (item.templateGroup) {
-                <span class="chip">{{ item.templateGroup }}</span>
+                <span class="chip tpl-chip" [class.tpl-unseen]="item.templateGroup === 'ZIM_TEMPLATE'" [title]="item.templateGroup">
+                  {{ shortTemplateLabel(item.templateGroup) }}
+                </span>
+              }
+              @if ((item.childCounts['goods'] || 0) >= 2) {
+                <span class="chip multi-goods-chip">📦 {{ item.childCounts['goods'] }} goods</span>
               }
             </div>
 
             @if ((item.modelRuns?.length ?? 0) > 0) {
               <div class="pk-mini-row">
-                @for (mr of item.modelRuns!; track mr.modelProfileId) {
-                  <span class="pk-mini-pill" [class.pk-fail]="!mr.success">
+                @for (mr of sortedRunPills(item); track mr.modelProfileId) {
+                  <span
+                    class="pk-mini-pill"
+                    [class.pk-fail]="!mr.success"
+                    [class.pk-best]="isBestRun(item, mr)"
+                    [title]="mr.modelProfileId + (mr.sourceTag ? ' [' + mr.sourceTag + ']' : '')"
+                  >
                     {{ shortModelLabel(mr.modelProfileId) }}:
                     <strong>{{ mr.success ? formatF1(mr.leafNormF1) : (mr.errorCode || 'ERR') }}</strong>
                   </span>
@@ -387,16 +443,104 @@
 
         <!-- MODE: MULTI-MODEL SIDE-BY-SIDE COMPARISON -->
         @if (viewMode() === 'compare' && savedModelRuns().length > 0) {
+          @let liveScores = compareScoresByProfile();
+          @let activeRuns = visibleCompareRuns();
+
+          <!-- Compare Model Picker & Baseline Delta Toolbar -->
+          <div class="card compare-picker-bar">
+            <div class="picker-row">
+              <span class="picker-label">選擇比對模型（顯示 {{ activeRuns.length }} / {{ savedModelRuns().length }}）：</span>
+              <div class="picker-chips">
+                @for (run of savedModelRuns(); track run.modelProfileId) {
+                  <button
+                    type="button"
+                    class="picker-chip"
+                    [class.active]="selectedCompareProfiles().includes(run.modelProfileId)"
+                    [class.is-baseline]="baselineCompareProfile() === run.modelProfileId"
+                    (click)="toggleCompareProfile(run.modelProfileId)"
+                    [title]="run.modelProfileId"
+                  >
+                    @if (selectedCompareProfiles().includes(run.modelProfileId)) { ✓ }
+                    {{ shortModelLabel(run.modelProfileId) }}
+                    @if (run.leafNormF1 != null) {
+                      <span class="picker-f1">{{ formatF1(run.leafNormF1) }}</span>
+                    }
+                  </button>
+                }
+              </div>
+              <div class="picker-quick-btns">
+                <button type="button" class="btn btn-sm" (click)="selectLatestCompareProfiles(2)">最新 2 版</button>
+                @if (savedModelRuns().length > 2) {
+                  <button type="button" class="btn btn-sm" (click)="selectLatestCompareProfiles(3)">最新 3 版</button>
+                }
+                <button type="button" class="btn btn-sm" (click)="selectLatestCompareProfiles(0)">全部顯示</button>
+              </div>
+            </div>
+
+            @if (activeRuns.length >= 2) {
+              <div class="picker-row picker-baseline-row">
+                <label class="picker-label">
+                  📌 進退步基準版本 (Baseline)：
+                  <select
+                    class="baseline-select"
+                    [ngModel]="baselineCompareProfile()"
+                    (ngModelChange)="setBaselineProfile($event)"
+                  >
+                    <option value="">不標記進退步</option>
+                    @for (run of activeRuns; track run.modelProfileId) {
+                      <option [value]="run.modelProfileId">{{ shortModelLabel(run.modelProfileId) }}</option>
+                    }
+                  </select>
+                </label>
+
+                @if (baselineCompareProfile()) {
+                  <label class="toggle-check">
+                    <input
+                      type="checkbox"
+                      [ngModel]="onlyBaselineDelta()"
+                      (ngModelChange)="onlyBaselineDelta.set($event)"
+                    />
+                    只看相對基準有進退步欄位（⬆ 救回 / ⬇ 退步）
+                  </label>
+                }
+              </div>
+            }
+          </div>
+
           <div class="scoreboard-grid">
-            @for (run of savedModelRuns(); track run.modelProfileId) {
-              <div class="card score-card" [class.score-fail]="!run.success">
+            @for (run of activeRuns; track run.modelProfileId) {
+              @let sc = liveScores[run.modelProfileId];
+              <div class="card score-card" [class.score-fail]="!run.success" [class.score-baseline]="baselineCompareProfile() === run.modelProfileId">
                 <div class="score-head">
-                  <strong>{{ shortModelLabel(run.modelProfileId) }}</strong>
+                  <strong>
+                    {{ shortModelLabel(run.modelProfileId) }}
+                    @if (baselineCompareProfile() === run.modelProfileId) {
+                      <span class="baseline-tag">📌 基準</span>
+                    }
+                  </strong>
                   <span class="badge" [class.badge-status-DISPATCHED]="run.success" [class.badge-status-PROCESSING_FAILED]="!run.success">
-                    {{ run.success ? (run.leafNormF1 != null ? 'F1 ' + formatF1(run.leafNormF1) : 'OK') : (run.errorCode || 'FAILED') }}
+                    @if (!run.success) {
+                      {{ run.errorCode || 'FAILED' }}
+                    } @else if (sc && sc.directRate != null) {
+                      純抽取 {{ formatF1(sc.directRate) }}
+                    } @else if (run.leafNormF1 != null) {
+                      F1 {{ formatF1(run.leafNormF1) }}
+                    } @else {
+                      OK
+                    }
                   </span>
                 </div>
                 <div class="score-sub mono">{{ run.modelName || run.modelProfileId }}</div>
+                @if (run.success && sc && sc.allTotal > 0) {
+                  <div class="score-split mono">
+                    <span class="split-pill split-direct" title="排除「需 C# 轉換」欄位後的原文抽取命中率">
+                      原文抽取 {{ formatF1(sc.directRate) }} ({{ sc.directMatched }}/{{ sc.directTotal }})
+                    </span>
+                    <span class="split-pill split-all" title="包含「需 C# 轉換」欄位的全欄位命中率">
+                      含轉換 {{ formatF1(sc.allRate) }} ({{ sc.allMatched }}/{{ sc.allTotal }})
+                    </span>
+                  </div>
+                }
                 <div class="score-metrics mono">
                   <span>⏱ {{ (run.durationMs / 1000).toFixed(1) }}s</span>
                   @if (run.promptTokens != null) {
@@ -422,12 +566,17 @@
                   <span class="lg-chip lg-ok">✅ Match GT</span>
                   <span class="lg-chip lg-miss">❌ Diff / Missed</span>
                   <span class="lg-chip lg-extra">🟡 Extra</span>
+                  @if (baselineCompareProfile()) {
+                    <span class="lg-chip lg-imp">⬆ 救回</span>
+                    <span class="lg-chip lg-reg">⬇ 退步</span>
+                  }
+                  <span class="lg-chip lg-map" title="此欄位進 RPA 表前需由 C# 執行代碼表對照或正規化轉換，照常計入總分並標註">🔄 需 C# 轉換</span>
                 </div>
               </div>
 
               @if (sec.rows.length === 0) {
                 <div class="empty-table-msg">
-                  {{ onlyCompareDiffs() ? '✓ All models match Ground Truth on every column in this table.' : 'No populated columns in this table.' }}
+                  {{ onlyBaselineDelta() ? '✓ 所選模型在此表與基準版本無進退步差異。' : (onlyCompareDiffs() ? '✓ All selected models match Ground Truth on every column in this table.' : 'No populated columns in this table.') }}
                 </div>
               } @else {
                 <div class="grid-scroll">
@@ -440,9 +589,14 @@
                         <th>SQL Column</th>
                         <th>Field Label</th>
                         <th class="gt-col-head">Verified GT (基準答案)</th>
-                        @for (run of savedModelRuns(); track run.modelProfileId) {
-                          <th class="model-col-head">
-                            <div>{{ shortModelLabel(run.modelProfileId) }}</div>
+                        @for (run of activeRuns; track run.modelProfileId) {
+                          <th class="model-col-head" [class.col-baseline]="baselineCompareProfile() === run.modelProfileId">
+                            <div>
+                              {{ shortModelLabel(run.modelProfileId) }}
+                              @if (baselineCompareProfile() === run.modelProfileId) {
+                                <span class="baseline-tag">📌</span>
+                              }
+                            </div>
                             <div class="th-col-sub mono">
                               {{ run.success ? (run.leafNormF1 != null ? formatF1(run.leafNormF1) + ' · ' : '') + (run.durationMs / 1000).toFixed(1) + 's' : (run.errorCode || 'FAILED') }}
                             </div>
@@ -452,15 +606,23 @@
                     </thead>
                     <tbody>
                       @for (r of sec.rows; track r.rowIndex + ':' + r.columnName) {
-                        <tr>
+                        <tr [class.row-internal-map]="r.requiresInternalMapping">
                           @if (sec.role === 'CHILD') {
                             <td class="sticky-idx mono">{{ r.rowIndex }}</td>
                           }
                           <td class="mono col-name-cell">
                             <strong>{{ r.columnName }}</strong>
                             @if (r.required) { <span class="col-tag tag-req">*</span> }
+                            @if (r.requiresInternalMapping) {
+                              <span class="col-tag tag-cs-map" [title]="r.internalMappingNote || '此欄位需經由 C# 進行內部對照轉換'">🔄 C# 轉換</span>
+                            }
                           </td>
-                          <td class="label-cell">{{ r.label }}</td>
+                          <td class="label-cell">
+                            <div>{{ r.label }}</div>
+                            @if (r.requiresInternalMapping && r.internalMappingNote) {
+                              <div class="map-note-sub">{{ r.internalMappingNote }}</div>
+                            }
+                          </td>
                           <td class="gt-cell">
                             @if (r.gtValue) {
                               <span class="cell-value">{{ r.gtValue }}</span>
@@ -468,19 +630,26 @@
                               <span class="empty-val">—</span>
                             }
                           </td>
-                          @for (run of savedModelRuns(); track run.modelProfileId) {
+                          @for (run of activeRuns; track run.modelProfileId) {
                             @let mc = r.cellsByProfile[run.modelProfileId];
                             <td
                               [class.cmp-match]="mc?.status === 'match'"
                               [class.cmp-miss]="mc?.status === 'miss'"
                               [class.cmp-extra]="mc?.status === 'extra'"
                               [class.empty-val]="mc?.status === 'empty'"
+                              [class.cmp-improved]="mc?.deltaVsBaseline === 'improved'"
+                              [class.cmp-regressed]="mc?.deltaVsBaseline === 'regressed'"
                             >
                               <div class="cell-value">
                                 @if (mc?.status === 'match') { <span class="cmp-icon">✅</span> }
                                 @else if (mc?.status === 'miss') { <span class="cmp-icon">❌</span> }
                                 @else if (mc?.status === 'extra') { <span class="cmp-icon">🟡</span> }
                                 {{ mc?.value || '—' }}
+                                @if (mc?.deltaVsBaseline === 'improved') {
+                                  <span class="delta-badge delta-imp" title="相較基準版本成功救回">⬆ 救回</span>
+                                } @else if (mc?.deltaVsBaseline === 'regressed') {
+                                  <span class="delta-badge delta-reg" title="相較基準版本退步">⬇ 退步</span>
+                                }
                               </div>
                               @if (showEvidence() && (mc?.evidence?.length ?? 0) > 0) {
                                 <div class="grid-ev-row">
@@ -645,6 +814,9 @@
                             @if (col.isPrimaryKey) { <span class="col-tag tag-pk">PK</span> }
                             @if (col.required) { <span class="col-tag tag-req">REQ</span> }
                             @if (col.isConstant) { <span class="col-tag tag-const">CONST</span> }
+                            @if (col.requiresInternalMapping) {
+                              <span class="col-tag tag-cs-map" [title]="col.internalMappingNote || '需 C# 內部對照轉換'">🔄 C# 轉換</span>
+                            }
                           </td>
                           <td class="mono type-cell">{{ col.sqlType }}</td>
                           <td class="label-cell" [title]="col.description || ''">{{ col.label }}</td>

@@ -273,6 +273,7 @@ public class DeterministicValidator : IDeterministicValidator
                 var pluginCtx = new DocumentTypeValidationContext
                 {
                     Spec = spec,
+                    Representation = representation,
                     DraftRoot = root,
                     NormalizedData = normalizedData,
                     HeaderNumericValues = headerNumericValues,

@@ -39,11 +39,14 @@ describe('ExtractionResultsComponent', () => {
       .flush({ registryVersion: '1.0', profiles: [] });
 
     httpMock
-      .expectOne('/api/extraction-results?onlyWithResults=true&page=1&pageSize=100')
+      .expectOne('/api/extraction-results?onlyWithResults=true&page=1&pageSize=150')
       .flush({
         total: 1,
         page: 1,
-        pageSize: 100,
+        pageSize: 150,
+        availableTemplateGroups: ['TSL_TEMPLATE_A', 'ZIM_TEMPLATE'],
+        availableModelProfiles: ['dg-request-v1-lora-phi4mini-v6-q8', 'dg-request-v1-lora-phi4mini-v5-q8'],
+        availableSourceTags: ['round6_zim_unseen_v5'],
         items: [
           {
             docId: 'DOC-20261229-TEST1',

@@ -27,6 +27,11 @@ public sealed class ExtractionResultsController : ControllerBase
         [FromQuery] string? targetSchema = null,
         [FromQuery] DocumentStatus? status = null,
         [FromQuery] string? modelProfileId = null,
+        [FromQuery] string? templateGroup = null,
+        [FromQuery] string? ingestionSource = null,
+        [FromQuery] string? requiredModels = null,
+        [FromQuery] string? goodsMode = null,
+        [FromQuery] string? sourceTag = null,
         [FromQuery] string? search = null,
         [FromQuery] bool onlyWithResults = false,
         [FromQuery] bool onlyMultiModel = false,
@@ -43,7 +48,12 @@ public sealed class ExtractionResultsController : ControllerBase
             onlyMultiModel,
             page,
             pageSize,
-            cancellationToken);
+            cancellationToken,
+            templateGroup,
+            ingestionSource,
+            requiredModels,
+            goodsMode,
+            sourceTag);
         return Ok(response);
     }
 

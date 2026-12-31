@@ -63,6 +63,7 @@ builder.Services.AddScoped<DocumentExtractionService>();
 // Configure Phase 4 / V2-2 Spec-Driven Deterministic Validation Gate & Plugins
 builder.Services.AddSingleton<IMasterDataService, FileMasterDataService>();
 builder.Services.AddSingleton<IDocumentTypeValidator, SiV1Validator>();
+builder.Services.AddSingleton<IDocumentTypeValidator, DgRequestV1Validator>();
 builder.Services.AddSingleton<IDeterministicValidator, DeterministicValidator>();
 builder.Services.AddScoped<DocumentValidationService>();
 
