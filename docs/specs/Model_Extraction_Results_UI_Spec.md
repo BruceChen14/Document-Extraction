@@ -1,7 +1,7 @@
 # 模型擷取結果檢視介面規格與部署手冊（Table-Driven UI + GitHub Pages）
 
-- **版本：** V2
-- **適用分支：** `v2`
+- **版本：** V2.6（含 `v6` 多模型並排比較與進階篩選）
+- **適用分支：** `main`（自 `v2` 合併）
 - **前端公開網址（GitHub Pages）：** `https://brucechen14.github.io/Document-Extraction/`
 - **後端運行位置：** 本機 PC（C# .NET 8 API + SQLite + 本機 Ollama / HF 模型推論，不部署至雲端）
 
@@ -72,11 +72,14 @@ flowchart LR
 
 ## 4. 前端介面功能導覽（`#/results`）
 
-### 4.1 四種資料視角分頁
-1. **Model Draft**：呈現模型原始擷取結果（依 SQL 欄位名與業務標籤對照顯示），並標記欄位狀態（`PRESENT` / `NOT_FOUND` / `AMBIGUOUS`）與確定性驗證異常。
-2. **Verified / Final**：呈現覆核核准後的最終結果，所有與模型原始輸出不同的欄位會以琥珀色高亮並顯示 `Model was: ...` 差異提示。
-3. **Projected DB (SQLite)**：直接呈現本機 SQLite 業務資料表中已落地的真實列（含自動遞增 `REQUEST_KEY_NO`、`REQUEST_CARR_SEQ`、`REQUEST_FLAG`、`REQUEST_IN_USER`、`REQUEST_IN_DATE`）。
-4. **⚡ Live Dry-Run**：透過上方 **Live Model Trial** 下拉選單挑選任一已註冊模型並點擊 `▶ Run Model (Dry-Run)`，即時檢視該模型於本機 PC 推論出的 Table 結果、耗時與 Token 數。
+### 4.1 五種資料視角分頁與進階篩選（V2.6 升級）
+1. **`⚖ Model Compare`（多模型並排比較）**：讀取本機 SQLite `model_extraction_runs` 持久化紀錄，支援自訂勾選欲比較之模型（例如 `Phi-4-mini v6 Q8_0` vs `v5 Q8_0` vs `v4 Q8_0` vs `v3 Q8_0` vs `Qwen2.5-3B v3` vs `llama3.1`）、指定 Baseline 模型、開啟 `Only Diffs` 只看差異欄位，並自動顯示逐模型得分與明確的模型來源／GT 匯入標章。
+2. **Model Draft**：呈現模型原始擷取結果（依 SQL 欄位名與業務標籤對照顯示），並標記欄位狀態（`PRESENT` / `NOT_FOUND` / `AMBIGUOUS`）與確定性驗證異常。
+3. **Verified / Final**：呈現覆核核准後的最終結果，所有與模型原始輸出不同的欄位會以琥珀色高亮並顯示 `Model was: ...` 差異提示。
+4. **Projected DB (SQLite)**：直接呈現本機 SQLite 業務資料表中已落地的真實列（含自動遞增 `REQUEST_KEY_NO`、`REQUEST_CARR_SEQ`、`REQUEST_FLAG`、`REQUEST_IN_USER`、`REQUEST_IN_DATE`）。
+5. **⚡ Live Dry-Run**：透過上方 **Live Model Trial** 下拉選單挑選任一已註冊模型並點擊 `▶ Run Model (Dry-Run)`，即時檢視該模型於本機 PC 推論出的 Table 結果、耗時與 Token 數，並留存 Dry-Run 歷史紀錄。
+
+- **左側文件清單進階篩選器**：支援依 **Schema**、**Template 版型（`templateGroup`）**、**狀態**、**單一模型 Profile**、**必備多模型交集（Required Models）**、**僅顯示多模型案件（Multi-Model Only）** 與關鍵字即時篩選。
 
 ### 4.2 表格與欄位控制工具列
 - **All DDL Cols**：預設僅顯示有對應（`isMapped`）的欄位與主外鍵／常數欄；勾選後可顯示 DDL 內所有未對應空欄位（例如 `REQUEST_UP_USER`、`REQUEST_OFFICE_ID`）。

@@ -1,7 +1,7 @@
 # Domain-native 文件擷取平台 V2 — 分階段實作開發計畫（V2_IMPLEMENTATION_PLAN.md）
 
-> **專案版本：** V2.1  
-> **制定日期：** 2026-12-07  
+> **專案版本：** V2.6（Phase V2-1 ～ V2-6 / Round 6 `v6` 已全數完成並合併回 `main`）  
+> **更新日期：** 2027-01-02  
 > **依據規格：**
 > - `docs/specs/Domain_Native_AI_Core_Spec.md`
 > - `docs/specs/Document_Extraction_V2_Spec.md`（V2.1：Table DDL 導入＋分級擴充＋多類型隔離）
@@ -30,14 +30,14 @@ flowchart LR
     V25 -.->|"取得公司真實 Table DDL 與歷史文件後"| V26["Phase V2-6<br/>匯入正式 DDL 替換<br/>→ 收資料 → QLoRA 特化"]
 ```
 
-| Phase | 主題 | 優先級 | 是否需要公司真實 Table DDL / 真實檔案 |
-|---|---|---|---|
-| **V2-1** | Domain-native Core（Task Registry / Runtime）與 Model Registry | P0 | 不需要 |
-| **V2-2** | 單一 `spec.json` 驅動核心（共用證據驗證 + 內建規則積木 + 通用 DB Writer + 動態 Review UI） | P0 | 不需要 |
-| **V2-3** | **DDL Onboarding Generator**（餵 DDL 產草稿）+ Word/Msg 解析 + 單案件自動分類 | P0/P1 | 不需要 |
-| **V2-4** | 多類型隔離演練：先跑 `SI` + `OOG (Draft)`，再透過 DDL 流程導入 `DG Booking (Draft)` 驗證互不影響 | P1 | 不需要（先用假設 DDL + 合成檔） |
-| **V2-5** | 資料飛輪匯出器、Grouped Split 與 Benchmark 模型評測工具 | P0/P1 | 不需要（先以既有 SI + 合成樣本驗通） |
-| **V2-6** | 匯入公司真實 SI / OOG / DG DDL 替換草稿 → 冷啟動收資料 → QLoRA 模型特化實驗 | P1/P2 | **需要**（正式規格與歷史文件到位後啟動） |
+| Phase | 主題 | 優先級 | 完成狀態 | 關鍵交付與紀錄 |
+|---|---|---|---|---|
+| **V2-1** | Domain-native Core（Task Registry / Runtime）與 Model Registry | P0 | ✅ 已完成 (`b06f898`) | `ITaskRuntime` (`dryRun`)、`Model Registry`、SQLite 冪等升級 |
+| **V2-2** | 單一 `spec.json` 驅動核心（共用證據驗證 + 內建規則積木 + 通用 DB Writer + 動態 Review UI） | P0 | ✅ 已完成 (`d4ad2dc`) | `SchemaRegistry`、`GenericTableProjectionHandler`、動態 Review UI |
+| **V2-3** | **DDL Onboarding Generator**（餵 DDL 產草稿）+ Word/Msg 解析 + 單案件自動分類 | P0/P1 | ✅ 已完成 (`c3178cc`) | `draft-from-ddl`、`.docx`/`.msg` 解析、`SKIPPED`/Reclassify |
+| **V2-4** | 多類型隔離演練：先跑 `SI` + `OOG (Draft)`，再透過 DDL 流程導入 `DG Booking (Draft)` 驗證互不影響 | P1 | ✅ 已完成 (`f3ede81`) | 3 類型隔離 Schema Pack 與端到端隔離回歸測試 |
+| **V2-5** | 資料飛輪匯出器、Grouped Split 與 Benchmark 模型評測工具 | P0/P1 | ✅ 已完成 (`0af32f8`) | ChatML Exporter、Grouped Split、Benchmark Harness |
+| **V2-6** | 匯入公司正式 `DG_REQUEST_V1` 5 表 DDL → 冷啟動收資料 → Round 1～6 QLoRA 特化與 UI 升級 | P1/P2 | ✅ 已完成 (`6e8a4fe`) | `Phi-4-mini v6 (Q8_0)` **96.7% val10 / 96.6% 新版型 / +12.6pp unseen ZIM**、Compact `sparse_ref`、`DgRequestV1Validator`、Model Compare UI（詳見 [Round 4–6 里程碑報告](../reports/dg_request_v1/round4_6_milestone_log.md)） |
 
 ---
 
