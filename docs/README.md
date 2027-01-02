@@ -13,6 +13,7 @@
 - [V1 實作開發計畫](./plans/IMPLEMENTATION_PLAN.md)
 - [V2 分階段實作開發計畫（已完成 V2-1 ～ V2-6）](./plans/V2_IMPLEMENTATION_PLAN.md)
 - [V2-6 Round 3 雙模型 QLoRA 訓練計畫](./plans/V2_6_ROUND3_TRAINING_PLAN.md)
+- **[V3 未來方向與跨領域快速導入藍圖（Non-VLM / PP-OCRv5 ONNX / Universal Protocol SLM / Reconcile / 極簡部署）](./plans/V3_CROSS_DOMAIN_ROADMAP.md)**
 
 ## 3. 環境盤點與維運手冊（`ops/`）
 - [專案現況盤點報告](./ops/PROJECT_DISCOVERY.md)
