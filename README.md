@@ -1,12 +1,5 @@
 # Document Extraction Platform（異質文件資料擷取平台）
 
-> **線上前端介面（GitHub Pages 一鍵連線本機後端）：**  
-> https://brucechen14.github.io/Document-Extraction/?api=https://frbsb2m7-5106.jpe1.devtunnels.ms
->
-> - **固定前端網址：** https://brucechen14.github.io/Document-Extraction/
-> - **目前 PC 後端 HTTPS Tunnel URL（Microsoft Dev Tunnels，`tidy-dog-vtzp43g.jpe1`）：** `https://frbsb2m7-5106.jpe1.devtunnels.ms`
-> - *(註：後端 API、SQLite 資料庫與本機 LLM 模型完全保留於本機 PC，透過 HTTPS Tunnel 安全連線，詳見 [`docs/specs/Model_Extraction_Results_UI_Spec.md`](docs/specs/Model_Extraction_Results_UI_Spec.md)。)*
-
 一套面向航運與物流場景的**可追蹤、可驗證、以證據為核心（Evidence-Based）**全地端文件資料擷取、確定性驗證、人工覆核與領域小模型微調平台。  
 系統將非結構化的 PDF（原生／掃描）、Email（`.eml` / `.msg`，含附件拆解與 Outlook 引文過濾）、Word（`.docx`）與圖片，透過結構化解析、本機微調小模型語意擷取（Compact `sparse_ref` 協議）、C# 確定性規則驗證、Angular 21 人工覆核與多模型對比工作台、Transactional Outbox 與資料飛輪，安全轉換為可寫入企業系統的標準化關聯資料。
 
@@ -66,7 +59,7 @@ flowchart LR
     LLM --> Hydrator["C# SparseExtractionHydrator<br/>依 blockId 自動回填 quote 與完整 Schema"]
     Hydrator --> Val["C# Deterministic Validator<br/>共用證據檢查 + 宣告式規則 + 領域外掛"]
     Val -->|"通過"| Outbox["Transactional Outbox<br/>File / HTTP / Generic DB Table Writer"]
-    Val -->|"異常或低信心"| UI["Angular 21 Console (GitHub Pages)<br/>Review 高亮 + Model Compare + Live Dry-Run"]
+    Val -->|"異常或低信心"| UI["Angular 21 Console<br/>Review 高亮 + Model Compare + Live Dry-Run"]
     UI -->|"人工核准 + Re-Validate"| Outbox
     API --> Flywheel["Flywheel & Benchmark Suite<br/>Grouped Split + RTX 5060 QLoRA + NF4 Merge"]
 ```
@@ -122,7 +115,7 @@ flowchart LR
 - **.NET 8 SDK**（LTS）
 - **Python 3.12**（含 `PyMuPDF`、`PaddlePaddle 3.0`、`PaddleOCR 3.3.2`、`python-docx`、`extract-msg`、`Pydantic 2`）
 - **Ollama**（已拉取或匯入本機模型，例如 `dg-request-phi4-mini:v6-q8`、`llama3.1:latest`，預設監聽 `http://localhost:11434`）
-- **Node.js 22+** 與 **npm**（Angular 21；若僅透過 GitHub Pages 連線本機後端可免啟動前端）
+- **Node.js 22+** 與 **npm**（Angular 21）
 
 ### 2. 確認本機 Ollama 就緒
 ```powershell
@@ -137,13 +130,13 @@ dotnet run --urls "http://127.0.0.1:5106"
 - Swagger UI：`http://127.0.0.1:5106/swagger/index.html`
 - Health Check：`GET http://127.0.0.1:5106/api/health`
 
-### 4. 啟動 Angular 21 前端介面（或直接使用 GitHub Pages）
+### 4. 啟動 Angular 21 前端介面
 ```powershell
 cd frontend
 npm install
 npm start
 ```
-- **Extraction Results & `⚖ Model Compare`**：`http://localhost:4200/#/results`（GitHub Pages：`https://brucechen14.github.io/Document-Extraction/`）
+- **Extraction Results & `⚖ Model Compare`**：`http://localhost:4200/#/results`
 - **Documents（上傳、自動分類與單步執行）**：`http://localhost:4200/#/documents`
 - **Review Queue（人工覆核佇列與證據高亮）**：`http://localhost:4200/#/reviews`
 - **Metrics Dashboard（品質指標與 95% Wilson CI 抽檢）**：`http://localhost:4200/#/metrics`
