@@ -7,6 +7,7 @@ import { routes } from './app.routes';
 
 describe('App', () => {
   beforeEach(async () => {
+    window.localStorage.removeItem('doc_extraction_api_base_url');
     await TestBed.configureTestingModule({
       imports: [App],
       providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
@@ -19,12 +20,13 @@ describe('App', () => {
     fixture.detectChanges();
 
     const req = httpMock.expectOne('/api/health');
-    req.flush({ status: 'Healthy', database: 'Connected', timestamp: '2026-12-05T00:00:00Z' });
+    req.flush({ status: 'Healthy', database: 'Connected', timestamp: '2026-12-29T00:00:00Z' });
     fixture.detectChanges();
 
     expect(fixture.componentInstance.apiHealthy()).toBe(true);
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.textContent).toContain('DocExtraction V1');
+    expect(compiled.textContent).toContain('DocExtraction V2');
+    expect(compiled.textContent).toContain('Extraction Results');
     expect(compiled.textContent).toContain('API Healthy');
     httpMock.verify();
   });

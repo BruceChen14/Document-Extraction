@@ -1,0 +1,38 @@
+# Phase V2-6 Round 3 QLoRA Config: Microsoft Phi-4-mini-instruct (3.8B, MIT, Non-China, Sparse JSON)
+# Tuned for Local RTX 5060 (8 GB VRAM) + 16 GB System RAM
+# Includes 3 templates (TSL_A, SITC_A, TSL_B), zero truncation (skip_truncated=true), 30m auto-checkpointing
+
+model_name_or_path: microsoft/Phi-4-mini-instruct
+stage: sft
+do_train: true
+finetuning_type: lora
+
+quantization_bit: 4
+quantization_method: bitsandbytes
+lora_rank: 16
+lora_alpha: 32
+lora_dropout: 0.05
+lora_target: all
+
+train_file: training/reports/splits_dg_request_v1_r3_sparse/train.jsonl
+val_file: training/reports/splits_dg_request_v1_r3_sparse/val.jsonl
+completion_only_loss: true
+cutoff_len: 3840
+skip_truncated: true
+
+per_device_train_batch_size: 1
+gradient_accumulation_steps: 4
+gradient_checkpointing: true
+optim: paged_adamw_8bit
+learning_rate: 2.5e-4
+num_train_epochs: 7.0
+lr_scheduler_type: cosine
+warmup_steps: 5
+bf16: true
+eval_strategy: epoch
+save_strategy: epoch
+save_total_limit: 4
+save_every_minutes: 30
+load_best_model_at_end: true
+seed: 42
+output_dir: training/outputs/dg_request_phi4_mini_v3

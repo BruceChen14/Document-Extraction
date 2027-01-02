@@ -48,8 +48,17 @@ public class OllamaExtractionProvider : IExtractionProvider
             ? _defaultModel
             : request.ModelOverride.Trim();
 
-        object? formatObj = "json";
-        if (_useJsonSchemaFormat && !string.IsNullOrWhiteSpace(request.JsonSchemaText))
+        var useJsonSchemaFormat = request.UseJsonSchemaFormatOverride ?? _useJsonSchemaFormat;
+        var useJsonFormat = request.UseJsonFormatOverride ?? true;
+        var temperature = request.TemperatureOverride ?? _temperature;
+        var maxOutputTokens = request.MaxOutputTokensOverride ?? _maxOutputTokens;
+        var contextWindow = request.ContextWindowOverride ?? _contextWindow;
+        var effectiveBaseUrl = string.IsNullOrWhiteSpace(request.BaseUrlOverride)
+            ? _baseUrl
+            : request.BaseUrlOverride.Trim().TrimEnd('/');
+
+        object? formatObj = useJsonFormat ? "json" : null;
+        if (useJsonSchemaFormat && !string.IsNullOrWhiteSpace(request.JsonSchemaText))
         {
             try
             {
@@ -59,12 +68,12 @@ public class OllamaExtractionProvider : IExtractionProvider
             catch (JsonException ex)
             {
                 _logger.LogWarning(ex, "Invalid JSON schema text for docId {DocId}; falling back to format='json'.", request.DocId);
-                formatObj = "json";
+                formatObj = useJsonFormat ? "json" : null;
             }
         }
 
         var sw = Stopwatch.StartNew();
-        var endpoint = $"{_baseUrl}/api/chat";
+        var endpoint = $"{effectiveBaseUrl}/api/chat";
         string? lastRaw = null;
         string? lastError = null;
         int? promptTokens = null;
@@ -105,9 +114,9 @@ public class OllamaExtractionProvider : IExtractionProvider
                 Format = formatObj,
                 Options = new OllamaOptionsDto
                 {
-                    Temperature = _temperature,
-                    NumPredict = _maxOutputTokens,
-                    NumCtx = _contextWindow
+                    Temperature = temperature,
+                    NumPredict = maxOutputTokens,
+                    NumCtx = contextWindow
                 }
             };
 
@@ -259,9 +268,38 @@ public class OllamaExtractionProvider : IExtractionProvider
             cleaned = cleaned.Trim();
         }
 
+        if (TryParseJsonObject(cleaned, out normalizedJson, out error))
+        {
+            return true;
+        }
+
+        // Fallback for format=null finetuned outputs: extract balanced outer { ... } block
+        // and tolerate minor trailing commas (without inventing any missing business fields).
+        if (TryExtractBalancedJsonObject(cleaned, out var candidate))
+        {
+            if (TryParseJsonObject(candidate, out normalizedJson, out error))
+            {
+                return true;
+            }
+
+            var withoutTrailingCommas = System.Text.RegularExpressions.Regex.Replace(candidate, @",\s*([}\]])", "$1");
+            if (!string.Equals(withoutTrailingCommas, candidate, StringComparison.Ordinal) &&
+                TryParseJsonObject(withoutTrailingCommas, out normalizedJson, out error))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool TryParseJsonObject(string jsonText, out string? normalizedJson, out string? error)
+    {
+        normalizedJson = null;
+        error = null;
         try
         {
-            using var doc = JsonDocument.Parse(cleaned);
+            using var doc = JsonDocument.Parse(jsonText);
             if (doc.RootElement.ValueKind != JsonValueKind.Object)
             {
                 error = $"Expected JSON object at root, got {doc.RootElement.ValueKind}.";
@@ -275,6 +313,57 @@ public class OllamaExtractionProvider : IExtractionProvider
             error = ex.Message;
             return false;
         }
+    }
+
+    private static bool TryExtractBalancedJsonObject(string text, out string candidate)
+    {
+        candidate = string.Empty;
+        var start = text.IndexOf('{');
+        if (start < 0) return false;
+
+        int depth = 0;
+        bool inString = false;
+        bool escaped = false;
+        for (int i = start; i < text.Length; i++)
+        {
+            var ch = text[i];
+            if (inString)
+            {
+                if (escaped)
+                {
+                    escaped = false;
+                }
+                else if (ch == '\\')
+                {
+                    escaped = true;
+                }
+                else if (ch == '"')
+                {
+                    inString = false;
+                }
+                continue;
+            }
+
+            if (ch == '"')
+            {
+                inString = true;
+            }
+            else if (ch == '{')
+            {
+                depth++;
+            }
+            else if (ch == '}')
+            {
+                depth--;
+                if (depth == 0)
+                {
+                    candidate = text[start..(i + 1)];
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private static string Truncate(string? value, int maxLen)

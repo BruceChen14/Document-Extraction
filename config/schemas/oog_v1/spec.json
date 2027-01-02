@@ -1,0 +1,141 @@
+{
+  "targetSchema": "OOG_V1",
+  "schemaVersion": "1.0",
+  "displayName": "Out-of-Gauge (OOG) Cargo Request",
+  "description": "Draft extraction schema for Out-of-Gauge (OOG) special equipment requests (Flat Rack / Open Top) generated from assumed DDL.",
+  "maturity": "DRAFT",
+  "enabled": true,
+  "validatorVersion": "2.0",
+  "modelProfileOverride": null,
+  "validatorPlugin": null,
+  "projectionPlugin": null,
+  "header": {
+    "targetTable": "oog_requests",
+    "primaryKey": {
+      "column": "id",
+      "strategy": "AUTO_INCREMENT"
+    },
+    "idempotencyColumn": null,
+    "constantColumns": {
+      "data_source": "DOC_EXTRACT",
+      "created_at": "$UTC_NOW"
+    },
+    "fields": [
+      {
+        "key": "bookingNo",
+        "label": "Booking No.",
+        "description": "Carrier booking or quotation reference number.",
+        "dataType": "string",
+        "required": true,
+        "column": "booking_no"
+      },
+      {
+        "key": "shipper",
+        "label": "Shipper",
+        "description": "Shipper company name.",
+        "dataType": "string",
+        "required": true,
+        "column": "shipper_name"
+      },
+      {
+        "key": "portOfLoading",
+        "label": "Port of Loading (POL)",
+        "description": "Raw port of loading name as written in the document.",
+        "dataType": "master_data:ports",
+        "required": true,
+        "column": "pol_unlocode",
+        "rawColumn": "pol_raw"
+      },
+      {
+        "key": "portOfDischarge",
+        "label": "Port of Discharge (POD)",
+        "description": "Raw port of discharge name as written in the document.",
+        "dataType": "master_data:ports",
+        "required": true,
+        "column": "pod_unlocode",
+        "rawColumn": "pod_raw"
+      },
+      {
+        "key": "commodity",
+        "label": "Commodity Description",
+        "description": "Cargo / machinery description.",
+        "dataType": "string",
+        "required": false,
+        "column": "commodity_desc"
+      }
+    ],
+    "headerRules": []
+  },
+  "childGroups": [
+    {
+      "key": "oogItems",
+      "label": "OOG Cargo Units",
+      "targetTable": "oog_items",
+      "foreignKeyColumn": "request_id",
+      "parentKeySource": "HEADER_PK",
+      "lineNoColumn": "line_no",
+      "required": true,
+      "fields": [
+        {
+          "key": "equipmentType",
+          "label": "Equipment Type",
+          "description": "Special container type such as 40FR, 20FR, 40OT, 20OT.",
+          "dataType": "enum",
+          "allowedValues": ["20FR", "40FR", "20OT", "40OT"],
+          "required": true,
+          "column": "equipment_type"
+        },
+        {
+          "key": "cargoLength",
+          "label": "Cargo Length",
+          "description": "Cargo length with unit (e.g. 1150 cm or 11.5 m).",
+          "dataType": "dimension_cm",
+          "minValue": 1,
+          "required": true,
+          "column": "cargo_length_cm",
+          "rawColumn": "cargo_length_raw"
+        },
+        {
+          "key": "cargoWidth",
+          "label": "Cargo Width",
+          "description": "Cargo width with unit (e.g. 310 cm or 3.1 m).",
+          "dataType": "dimension_cm",
+          "minValue": 1,
+          "required": true,
+          "column": "cargo_width_cm",
+          "rawColumn": "cargo_width_raw"
+        },
+        {
+          "key": "cargoHeight",
+          "label": "Cargo Height",
+          "description": "Cargo height with unit (e.g. 295 cm or 2.95 m).",
+          "dataType": "dimension_cm",
+          "minValue": 1,
+          "required": true,
+          "column": "cargo_height_cm",
+          "rawColumn": "cargo_height_raw"
+        },
+        {
+          "key": "cargoWeight",
+          "label": "Cargo Weight",
+          "description": "Gross cargo weight with unit (e.g. 24500 KGS or 24.5 MT).",
+          "dataType": "weight_kg",
+          "minValue": 1,
+          "required": true,
+          "column": "cargo_weight_kg",
+          "rawColumn": "cargo_weight_raw"
+        },
+        {
+          "key": "overHeight",
+          "label": "Over Height (OH)",
+          "description": "Over-height dimension with unit if stated; otherwise NOT_FOUND.",
+          "dataType": "dimension_cm",
+          "required": false,
+          "column": "over_height_cm",
+          "rawColumn": "over_height_raw"
+        }
+      ],
+      "rowRules": []
+    }
+  ]
+}

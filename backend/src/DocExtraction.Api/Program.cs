@@ -1,8 +1,11 @@
 using DocExtraction.Api.BackgroundServices;
 using DocExtraction.Api.Middleware;
+using DocExtraction.Application.DomainCore;
 using DocExtraction.Application.DTOs;
 using DocExtraction.Application.Interfaces;
+using DocExtraction.Application.SchemaSpec;
 using DocExtraction.Application.Services;
+using DocExtraction.Application.Validation;
 using DocExtraction.Infrastructure.Config;
 using DocExtraction.Infrastructure.Llm;
 using DocExtraction.Infrastructure.Output;
@@ -39,6 +42,9 @@ builder.Services.AddScoped<DocumentIngestionService>();
 builder.Services.AddScoped<IDocumentParserClient, PythonDocumentParserClient>();
 builder.Services.AddScoped<DocumentParsingService>();
 
+// Configure Phase V2-2 Isolated Schema Registry
+builder.Services.AddSingleton<ISchemaRegistry, FileSchemaRegistry>();
+
 // Configure Phase 3 Extraction Services
 var extractionOptions = new ExtractionOptions();
 builder.Configuration.GetSection("Extraction").Bind(extractionOptions);
@@ -54,15 +60,17 @@ builder.Services.AddHttpClient<IExtractionProvider, OllamaExtractionProvider>(cl
 });
 builder.Services.AddScoped<DocumentExtractionService>();
 
-// Configure Phase 4 Deterministic Validation Gate
+// Configure Phase 4 / V2-2 Spec-Driven Deterministic Validation Gate & Plugins
 builder.Services.AddSingleton<IMasterDataService, FileMasterDataService>();
+builder.Services.AddSingleton<IDocumentTypeValidator, SiV1Validator>();
+builder.Services.AddSingleton<IDocumentTypeValidator, DgRequestV1Validator>();
 builder.Services.AddSingleton<IDeterministicValidator, DeterministicValidator>();
 builder.Services.AddScoped<DocumentValidationService>();
 
 // Configure Phase 5 Human Review Service
 builder.Services.AddScoped<DocumentReviewService>();
 
-// Configure Phase 6 Minimal Output / Outbox
+// Configure Phase 6 / V2-2 Outbox Router + Generic DB Table Writer
 var outputOptions = new OutputOptions();
 builder.Configuration.GetSection("Output").Bind(outputOptions);
 if (string.IsNullOrWhiteSpace(outputOptions.ExportPath))
@@ -71,35 +79,87 @@ if (string.IsNullOrWhiteSpace(outputOptions.ExportPath))
 }
 builder.Services.AddSingleton(outputOptions);
 builder.Services.AddScoped<IOutboxRepository, OutboxRepository>();
+builder.Services.AddScoped<IProjectionLinkRepository, ProjectionLinkRepository>();
+builder.Services.AddScoped<ITableProjectionHandler, GenericTableProjectionHandler>();
+builder.Services.AddScoped<DatabaseTableOutputAdapter>();
 
-if (string.Equals(outputOptions.Mode, "HTTP", StringComparison.OrdinalIgnoreCase))
+if (string.Equals(outputOptions.Mode, "HTTP", StringComparison.OrdinalIgnoreCase) ||
+    string.Equals(outputOptions.Mode, "HTTP_AND_DATABASE", StringComparison.OrdinalIgnoreCase))
 {
-    builder.Services.AddHttpClient<IDocumentOutputAdapter, HttpOutputAdapter>(client =>
+    builder.Services.AddHttpClient<HttpOutputAdapter>(client =>
     {
         client.Timeout = TimeSpan.FromSeconds(Math.Max(5, outputOptions.HttpTimeoutSeconds));
     });
+    builder.Services.AddScoped<IOutputRouter>(sp => new CompositeOutputRouter(
+        sp.GetRequiredService<OutputOptions>(),
+        sp.GetRequiredService<DatabaseTableOutputAdapter>(),
+        sp.GetRequiredService<HttpOutputAdapter>()));
 }
 else
 {
-    builder.Services.AddSingleton<IDocumentOutputAdapter, FileOutputAdapter>();
+    builder.Services.AddSingleton<FileOutputAdapter>();
+    builder.Services.AddScoped<IOutputRouter>(sp => new CompositeOutputRouter(
+        sp.GetRequiredService<OutputOptions>(),
+        sp.GetRequiredService<DatabaseTableOutputAdapter>(),
+        sp.GetRequiredService<FileOutputAdapter>()));
 }
 
+builder.Services.AddScoped<IDocumentOutputAdapter>(sp => sp.GetRequiredService<IOutputRouter>());
 builder.Services.AddScoped<OutboxDispatcherService>();
 builder.Services.AddHostedService<OutboxDispatcherBackgroundService>();
 
 // Configure Phase 7 Metrics & Auto-Approval Sampling Audit
 builder.Services.AddScoped<IMetricsRepository, MetricsRepository>();
 builder.Services.AddScoped<MetricsService>();
+builder.Services.AddScoped<DatasetExportService>();
 
-// CORS for Angular review UI
+// Configure Table-Driven Model Extraction Results Viewer Service
+builder.Services.AddSingleton<ITableMetadataReader, SqliteTableMetadataReader>();
+builder.Services.AddSingleton<IModelExtractionRunStore, SqliteModelExtractionRunStore>();
+builder.Services.AddScoped<ExtractionResultViewService>();
+
+// Configure Phase V2-1 / V2-3 Domain-native Core (Task Registry, Model Registry, Task Runtime)
+builder.Services.AddSingleton<ITaskRegistry, FileTaskRegistry>();
+builder.Services.AddSingleton<IModelRegistry, FileModelRegistry>();
+builder.Services.AddScoped<ITaskExecutionRepository, TaskExecutionRepository>();
+builder.Services.AddScoped<IDomainTaskHandler, ShippingDocumentExtractTaskHandler>();
+builder.Services.AddScoped<IDomainTaskHandler, ShippingDocumentClassifyTaskHandler>();
+builder.Services.AddScoped<ITaskRuntime, TaskRuntime>();
+
+// CORS for local Angular UI + GitHub Pages hosted frontend connecting to local PC backend
+var configuredCorsOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+    ?? Array.Empty<string>();
+var allowAnyOrigin = builder.Configuration.GetValue<bool>("Cors:AllowAnyOrigin");
+var defaultCorsOrigins = new[]
+{
+    "http://localhost:4200",
+    "http://127.0.0.1:4200",
+    "https://brucechen14.github.io"
+};
+var allowedOrigins = defaultCorsOrigins
+    .Concat(configuredCorsOrigins)
+    .Where(o => !string.IsNullOrWhiteSpace(o))
+    .Select(o => o.Trim().TrimEnd('/'))
+    .Distinct(StringComparer.OrdinalIgnoreCase)
+    .ToArray();
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", policy =>
     {
-        policy.WithOrigins("http://localhost:4200", "http://127.0.0.1:4200")
-            .AllowAnyHeader()
-            .AllowAnyMethod()
-            .AllowCredentials();
+        if (allowAnyOrigin)
+        {
+            policy.AllowAnyOrigin()
+                .AllowAnyHeader()
+                .AllowAnyMethod();
+        }
+        else
+        {
+            policy.WithOrigins(allowedOrigins)
+                .AllowAnyHeader()
+                .AllowAnyMethod()
+                .AllowCredentials();
+        }
     });
 });
 
@@ -109,12 +169,13 @@ var app = builder.Build();
 using (var scope = app.Services.CreateScope())
 {
     var dbContext = scope.ServiceProvider.GetRequiredService<DocEngineDbContext>();
-    await DbInitializer.InitializeAsync(dbContext);
+    var schemaRegistry = scope.ServiceProvider.GetRequiredService<ISchemaRegistry>();
+    await DbInitializer.InitializeAsync(dbContext, schemaRegistry: schemaRegistry);
 
     var sampleRepo = scope.ServiceProvider.GetRequiredService<ICanonicalSampleRepository>();
     var configProvider = scope.ServiceProvider.GetRequiredService<IExtractionConfigProvider>();
     var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
-    await CanonicalSampleSeeder.SeedAsync(sampleRepo, configProvider, logger);
+    await CanonicalSampleSeeder.SeedAsync(sampleRepo, configProvider, logger, schemaRegistry: schemaRegistry);
 }
 
 // Configure HTTP request pipeline
@@ -125,6 +186,15 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseMiddleware<CorrelationIdMiddleware>();
+// Allow Chrome/Edge Private Network Access preflight (e.g. GitHub Pages HTTPS -> local PC http://127.0.0.1:5106)
+app.Use(async (context, next) =>
+{
+    if (context.Request.Headers.ContainsKey("Access-Control-Request-Private-Network"))
+    {
+        context.Response.Headers["Access-Control-Allow-Private-Network"] = "true";
+    }
+    await next();
+});
 app.UseCors("AllowFrontend");
 app.UseAuthorization();
 app.MapControllers();

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using DocExtraction.Application.Interfaces;
+using DocExtraction.Application.SchemaSpec;
 using DocExtraction.Application.Validation;
 
 namespace DocExtraction.Application.Services;
@@ -53,12 +54,13 @@ public static class MetricsComparisonHelper
 
     /// <summary>
     /// Compares DraftJson against FinalJson AFTER canonical field normalization (Spec 13.2).
-    /// Ignores JSON formatting, key order, and minor whitespace differences.
+    /// Spec-driven: supports SI_V1 and any dynamically registered DocumentSchemaSpec.
     /// </summary>
     public static DocumentComparisonResult CompareDraftAndFinal(
         string? draftJson,
         string? finalJson,
-        IMasterDataService masterData)
+        IMasterDataService masterData,
+        DocumentSchemaSpec? spec = null)
     {
         if (string.IsNullOrWhiteSpace(draftJson) || string.IsNullOrWhiteSpace(finalJson))
         {
@@ -82,44 +84,24 @@ public static class MetricsComparisonHelper
                 return new DocumentComparisonResult { IsComparable = false, IsExactMatch = false };
             }
 
-            var matches = new Dictionary<string, bool>(StringComparer.Ordinal)
+            var effectiveSpec = spec ?? InferSpecOrFallback(draftRoot);
+            var matches = new Dictionary<string, bool>(StringComparer.Ordinal);
+
+            foreach (var fieldSpec in effectiveSpec.Header.Fields)
             {
-                ["bookingNo"] = CompareNormalizedString(
-                    ReadDraftScalarRaw(draftRoot, "bookingNo"),
-                    ReadFinalString(finalData, "bookingNo"),
-                    caseInsensitive: true),
-                ["shipper"] = CompareNormalizedString(
-                    ReadDraftScalarRaw(draftRoot, "shipper"),
-                    ReadFinalString(finalData, "shipper"),
-                    caseInsensitive: true),
-                ["consignee"] = CompareNormalizedString(
-                    ReadDraftScalarRaw(draftRoot, "consignee"),
-                    ReadFinalString(finalData, "consignee"),
-                    caseInsensitive: true),
-                ["notifyParty"] = CompareNormalizedString(
-                    ReadDraftScalarRaw(draftRoot, "notifyParty"),
-                    ReadFinalString(finalData, "notifyParty"),
-                    caseInsensitive: true),
-                ["portOfLoading"] = ComparePort(
-                    ReadDraftScalarRaw(draftRoot, "portOfLoading"),
-                    finalData,
-                    "portOfLoading",
-                    masterData),
-                ["portOfDischarge"] = ComparePort(
-                    ReadDraftScalarRaw(draftRoot, "portOfDischarge"),
-                    finalData,
-                    "portOfDischarge",
-                    masterData),
-                ["totalGrossWeight"] = CompareTotalWeight(
-                    ReadDraftScalarRaw(draftRoot, "totalGrossWeight"),
-                    finalData),
-                ["containers"] = CompareContainers(draftRoot, finalData, masterData)
-            };
+                var draftRaw = ReadDraftScalarRaw(draftRoot, fieldSpec.Key);
+                matches[fieldSpec.Key] = CompareScalarField(fieldSpec, draftRaw, finalData, masterData);
+            }
+
+            foreach (var groupSpec in effectiveSpec.ChildGroups)
+            {
+                matches[groupSpec.Key] = CompareChildGroup(groupSpec, draftRoot, finalData, masterData);
+            }
 
             return new DocumentComparisonResult
             {
-                IsComparable = true,
-                IsExactMatch = matches.Values.All(v => v),
+                IsComparable = matches.Count > 0,
+                IsExactMatch = matches.Count > 0 && matches.Values.All(v => v),
                 FieldMatches = matches
             };
         }
@@ -127,6 +109,336 @@ public static class MetricsComparisonHelper
         {
             return new DocumentComparisonResult { IsComparable = false, IsExactMatch = false };
         }
+    }
+
+    private static DocumentSchemaSpec InferSpecOrFallback(JsonElement draftRoot)
+    {
+        var schema = draftRoot.TryGetProperty("schema", out var schEl) && schEl.ValueKind == JsonValueKind.String
+            ? schEl.GetString()
+            : null;
+        if (string.IsNullOrWhiteSpace(schema) || string.Equals(schema, "SI_V1", StringComparison.OrdinalIgnoreCase))
+        {
+            return DeterministicValidator.BuiltInDefaultSiV1Spec();
+        }
+
+        // Synthesize minimal dynamic spec from draft JSON structure
+        var spec = new DocumentSchemaSpec { TargetSchema = schema };
+        foreach (var prop in draftRoot.EnumerateObject())
+        {
+            if (prop.Name is "schema" or "schemaVersion") continue;
+            if (prop.Value.ValueKind != JsonValueKind.Object) continue;
+
+            if (prop.Value.TryGetProperty("items", out var itemsEl) && itemsEl.ValueKind == JsonValueKind.Array)
+            {
+                var group = new ChildGroupSpec { Key = prop.Name, Label = prop.Name };
+                var firstItem = itemsEl.EnumerateArray().FirstOrDefault(e => e.ValueKind == JsonValueKind.Object);
+                if (firstItem.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (var sub in firstItem.EnumerateObject())
+                    {
+                        group.Fields.Add(new FieldSpec { Key = sub.Name, Label = sub.Name, DataType = "string" });
+                    }
+                }
+                spec.ChildGroups.Add(group);
+            }
+            else
+            {
+                spec.Header.Fields.Add(new FieldSpec { Key = prop.Name, Label = prop.Name, DataType = "string" });
+            }
+        }
+        return spec;
+    }
+
+    private static bool CompareScalarField(
+        FieldSpec fieldSpec,
+        string? draftRaw,
+        JsonElement finalContainer,
+        IMasterDataService masterData)
+    {
+        var dataType = (fieldSpec.DataType ?? "string").Trim().ToLowerInvariant();
+
+        if (dataType == "master_data:ports")
+        {
+            return ComparePort(draftRaw, finalContainer, fieldSpec.Key, masterData);
+        }
+
+        if (dataType == "weight_kg")
+        {
+            return CompareNumericWithUnit(draftRaw, finalContainer, $"{fieldSpec.Key}Kg", $"{fieldSpec.Key}Raw",
+                raw =>
+                {
+                    var r = WeightParser.Parse(raw);
+                    return (r.Success, r.WeightKg);
+                });
+        }
+
+        if (dataType == "dimension_cm")
+        {
+            return CompareNumericWithUnit(draftRaw, finalContainer, $"{fieldSpec.Key}Cm", $"{fieldSpec.Key}Raw",
+                raw =>
+                {
+                    var r = BuiltInValueParsers.ParseDimensionCm(raw);
+                    return (r.Success, r.Value);
+                });
+        }
+
+        if (dataType == "temperature_c")
+        {
+            return CompareNumericWithUnit(draftRaw, finalContainer, $"{fieldSpec.Key}C", $"{fieldSpec.Key}Raw",
+                raw =>
+                {
+                    var r = BuiltInValueParsers.ParseTemperatureC(raw);
+                    return (r.Success, r.Value);
+                });
+        }
+
+        if (dataType == "number")
+        {
+            double? finalNum = finalContainer.TryGetProperty(fieldSpec.Key, out var nEl) && nEl.ValueKind == JsonValueKind.Number
+                ? nEl.GetDouble()
+                : null;
+            var normDraft = NormalizeText(draftRaw);
+            if (normDraft == null && !finalNum.HasValue) return true;
+            if (normDraft == null || !finalNum.HasValue) return false;
+            var parsed = BuiltInValueParsers.ParseNumber(normDraft);
+            return parsed.Success && parsed.Value.HasValue && Math.Abs(parsed.Value.Value - finalNum.Value) <= 0.01;
+        }
+
+        if (dataType == "date")
+        {
+            var finalDate = ReadFinalString(finalContainer, fieldSpec.Key);
+            var normDraft = NormalizeText(draftRaw);
+            if (normDraft == null && NormalizeText(finalDate) == null) return true;
+            if (normDraft == null || finalDate == null) return false;
+            var parsed = BuiltInValueParsers.ParseDate(normDraft);
+            return parsed.Success && string.Equals(parsed.IsoDate, finalDate.Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+
+        if (dataType.StartsWith("master_data:", StringComparison.Ordinal))
+        {
+            var dictName = dataType["master_data:".Length..];
+            var finalCode = ReadFinalString(finalContainer, fieldSpec.Key);
+            var finalRaw = ReadFinalString(finalContainer, $"{fieldSpec.Key}Raw");
+            var normDraft = NormalizeText(draftRaw);
+            if (normDraft == null && NormalizeText(finalCode) == null && NormalizeText(finalRaw) == null) return true;
+            if (normDraft == null) return false;
+
+            if (!string.IsNullOrWhiteSpace(finalCode))
+            {
+                var lookup = masterData.Lookup(dictName, normDraft);
+                if (lookup.Found && !lookup.IsAmbiguous && !string.IsNullOrWhiteSpace(lookup.NormalizedCode))
+                {
+                    return string.Equals(lookup.NormalizedCode, finalCode, StringComparison.OrdinalIgnoreCase);
+                }
+            }
+            return CompareNormalizedString(normDraft, finalRaw ?? finalCode, caseInsensitive: true);
+        }
+
+        // Special container number normalization if key is containerNo
+        if (string.Equals(fieldSpec.Key, "containerNo", StringComparison.OrdinalIgnoreCase))
+        {
+            var dNo = NormalizeContainerNo(draftRaw);
+            var fNo = NormalizeContainerNo(ReadFinalString(finalContainer, fieldSpec.Key));
+            return string.Equals(dNo, fNo, StringComparison.OrdinalIgnoreCase);
+        }
+
+        return CompareNormalizedString(draftRaw, ReadFinalString(finalContainer, fieldSpec.Key), caseInsensitive: true);
+    }
+
+    private static bool CompareChildGroup(
+        ChildGroupSpec groupSpec,
+        JsonElement draftRoot,
+        JsonElement finalData,
+        IMasterDataService masterData)
+    {
+        var draftRows = new List<string>();
+        if (draftRoot.TryGetProperty(groupSpec.Key, out var gWrap) &&
+            gWrap.ValueKind == JsonValueKind.Object &&
+            gWrap.TryGetProperty("items", out var itemsEl) &&
+            itemsEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in itemsEl.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object) continue;
+                draftRows.Add(BuildCanonicalDraftRowKey(groupSpec, item, masterData));
+            }
+        }
+
+        var finalRows = new List<string>();
+        if (finalData.TryGetProperty(groupSpec.Key, out var finalArr) && finalArr.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in finalArr.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object) continue;
+                finalRows.Add(BuildCanonicalFinalRowKey(groupSpec, item));
+            }
+        }
+
+        if (draftRows.Count != finalRows.Count)
+        {
+            return false;
+        }
+
+        draftRows.Sort(StringComparer.OrdinalIgnoreCase);
+        finalRows.Sort(StringComparer.OrdinalIgnoreCase);
+
+        for (int i = 0; i < draftRows.Count; i++)
+        {
+            if (!string.Equals(draftRows[i], finalRows[i], StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static string BuildCanonicalDraftRowKey(ChildGroupSpec groupSpec, JsonElement item, IMasterDataService masterData)
+    {
+        var parts = new List<string>(groupSpec.Fields.Count);
+        foreach (var f in groupSpec.Fields)
+        {
+            var raw = NormalizeText(ReadDraftScalarRaw(item, f.Key));
+            var dt = (f.DataType ?? "string").Trim().ToLowerInvariant();
+            string canonical;
+            if (raw == null)
+            {
+                canonical = "";
+            }
+            else if (string.Equals(f.Key, "containerNo", StringComparison.OrdinalIgnoreCase))
+            {
+                canonical = NormalizeContainerNo(raw) ?? "";
+            }
+            else if (dt == "weight_kg")
+            {
+                var p = WeightParser.Parse(raw);
+                canonical = p.Success && p.WeightKg.HasValue ? p.WeightKg.Value.ToString("F2") : raw.ToUpperInvariant();
+            }
+            else if (dt == "dimension_cm")
+            {
+                var p = BuiltInValueParsers.ParseDimensionCm(raw);
+                canonical = p.Success && p.Value.HasValue ? p.Value.Value.ToString("F2") : raw.ToUpperInvariant();
+            }
+            else if (dt == "temperature_c")
+            {
+                var p = BuiltInValueParsers.ParseTemperatureC(raw);
+                canonical = p.Success && p.Value.HasValue ? p.Value.Value.ToString("F2") : raw.ToUpperInvariant();
+            }
+            else if (dt == "number")
+            {
+                var p = BuiltInValueParsers.ParseNumber(raw);
+                canonical = p.Success && p.Value.HasValue ? p.Value.Value.ToString("F2") : raw.ToUpperInvariant();
+            }
+            else if (dt == "date")
+            {
+                var p = BuiltInValueParsers.ParseDate(raw);
+                canonical = p.Success && p.IsoDate != null ? p.IsoDate : raw.ToUpperInvariant();
+            }
+            else if (dt.StartsWith("master_data:", StringComparison.Ordinal))
+            {
+                var dict = dt["master_data:".Length..];
+                var lookup = masterData.Lookup(dict, raw);
+                canonical = lookup.Found && !lookup.IsAmbiguous && !string.IsNullOrWhiteSpace(lookup.NormalizedCode)
+                    ? lookup.NormalizedCode.ToUpperInvariant()
+                    : raw.ToUpperInvariant();
+            }
+            else
+            {
+                canonical = raw.ToUpperInvariant();
+            }
+
+            parts.Add($"{f.Key}={canonical}");
+        }
+        return string.Join("|", parts);
+    }
+
+    private static string BuildCanonicalFinalRowKey(ChildGroupSpec groupSpec, JsonElement item)
+    {
+        var parts = new List<string>(groupSpec.Fields.Count);
+        foreach (var f in groupSpec.Fields)
+        {
+            var dt = (f.DataType ?? "string").Trim().ToLowerInvariant();
+            string canonical;
+            if (string.Equals(f.Key, "containerNo", StringComparison.OrdinalIgnoreCase))
+            {
+                canonical = NormalizeContainerNo(ReadFinalString(item, f.Key)) ?? "";
+            }
+            else if (dt == "weight_kg")
+            {
+                canonical = ReadFinalNumericOrRaw(item, $"{f.Key}Kg", $"{f.Key}Raw");
+            }
+            else if (dt == "dimension_cm")
+            {
+                canonical = ReadFinalNumericOrRaw(item, $"{f.Key}Cm", $"{f.Key}Raw");
+            }
+            else if (dt == "temperature_c")
+            {
+                canonical = ReadFinalNumericOrRaw(item, $"{f.Key}C", $"{f.Key}Raw");
+            }
+            else if (dt == "number")
+            {
+                canonical = item.TryGetProperty(f.Key, out var nEl) && nEl.ValueKind == JsonValueKind.Number
+                    ? nEl.GetDouble().ToString("F2")
+                    : (NormalizeText(ReadFinalString(item, f.Key))?.ToUpperInvariant() ?? "");
+            }
+            else if (dt.StartsWith("master_data:", StringComparison.Ordinal))
+            {
+                canonical = NormalizeText(ReadFinalString(item, f.Key))?.ToUpperInvariant()
+                            ?? NormalizeText(ReadFinalString(item, $"{f.Key}Raw"))?.ToUpperInvariant()
+                            ?? "";
+            }
+            else
+            {
+                canonical = NormalizeText(ReadFinalString(item, f.Key))?.ToUpperInvariant() ?? "";
+            }
+
+            parts.Add($"{f.Key}={canonical}");
+        }
+        return string.Join("|", parts);
+    }
+
+    private static string ReadFinalNumericOrRaw(JsonElement item, string numProp, string rawProp)
+    {
+        if (item.TryGetProperty(numProp, out var nEl) && nEl.ValueKind == JsonValueKind.Number)
+        {
+            return nEl.GetDouble().ToString("F2");
+        }
+        return NormalizeText(ReadFinalString(item, rawProp))?.ToUpperInvariant() ?? "";
+    }
+
+    private static bool CompareNumericWithUnit(
+        string? draftRaw,
+        JsonElement finalContainer,
+        string numProp,
+        string rawProp,
+        Func<string, (bool Success, double? Value)> parser)
+    {
+        double? finalVal = finalContainer.TryGetProperty(numProp, out var numEl) && numEl.ValueKind == JsonValueKind.Number
+            ? numEl.GetDouble()
+            : null;
+        string? finalRaw = ReadFinalString(finalContainer, rawProp);
+
+        var normDraft = NormalizeText(draftRaw);
+        if (normDraft == null && !finalVal.HasValue && NormalizeText(finalRaw) == null)
+        {
+            return true;
+        }
+        if (normDraft == null)
+        {
+            return false;
+        }
+
+        if (finalVal.HasValue)
+        {
+            var parsed = parser(normDraft);
+            if (parsed.Success && parsed.Value.HasValue)
+            {
+                return Math.Abs(parsed.Value.Value - finalVal.Value) <= 0.01;
+            }
+            return false;
+        }
+
+        return CompareNormalizedString(normDraft, finalRaw, caseInsensitive: true);
     }
 
     private static string? ReadDraftScalarRaw(JsonElement draftRoot, string fieldName)
@@ -194,7 +506,6 @@ public static class MetricsComparisonHelper
             return false;
         }
 
-        // Prefer comparing normalized UN/LOCODE when both resolve cleanly
         if (!string.IsNullOrWhiteSpace(finalCode))
         {
             var lookup = masterData.LookupPort(normDraft);
@@ -205,132 +516,6 @@ public static class MetricsComparisonHelper
         }
 
         return CompareNormalizedString(normDraft, normFinalRaw, caseInsensitive: true);
-    }
-
-    private static bool CompareTotalWeight(string? draftRaw, JsonElement finalData)
-    {
-        double? finalKg = null;
-        string? finalRaw = null;
-        if (finalData.TryGetProperty("totalGrossWeightKg", out var kgEl) && kgEl.ValueKind == JsonValueKind.Number)
-        {
-            finalKg = kgEl.GetDouble();
-        }
-        if (finalData.TryGetProperty("totalGrossWeightRaw", out var rawEl) && rawEl.ValueKind == JsonValueKind.String)
-        {
-            finalRaw = rawEl.GetString();
-        }
-
-        var normDraft = NormalizeText(draftRaw);
-        if (normDraft == null && !finalKg.HasValue && NormalizeText(finalRaw) == null)
-        {
-            return true;
-        }
-        if (normDraft == null)
-        {
-            return false;
-        }
-
-        if (finalKg.HasValue)
-        {
-            var parsed = WeightParser.Parse(normDraft);
-            if (parsed.Success && parsed.WeightKg.HasValue)
-            {
-                return Math.Abs(parsed.WeightKg.Value - finalKg.Value) <= 0.01;
-            }
-            return false;
-        }
-
-        return CompareNormalizedString(normDraft, finalRaw, caseInsensitive: true);
-    }
-
-    private static bool CompareContainers(JsonElement draftRoot, JsonElement finalData, IMasterDataService masterData)
-    {
-        var draftContainers = new List<(string? No, string? Iso, double? WeightKg, string? WeightRaw)>();
-        if (draftRoot.TryGetProperty("containers", out var cWrap) &&
-            cWrap.ValueKind == JsonValueKind.Object &&
-            cWrap.TryGetProperty("items", out var itemsEl) &&
-            itemsEl.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var item in itemsEl.EnumerateArray())
-            {
-                if (item.ValueKind != JsonValueKind.Object) continue;
-                var no = NormalizeContainerNo(ReadDraftScalarRaw(item, "containerNo"));
-                var isoRaw = NormalizeText(ReadDraftScalarRaw(item, "isoType"));
-                string? isoCode = null;
-                if (isoRaw != null)
-                {
-                    var lookup = masterData.LookupContainerType(isoRaw);
-                    isoCode = lookup.Found && !lookup.IsAmbiguous ? lookup.NormalizedCode : isoRaw.ToUpperInvariant();
-                }
-
-                var wRaw = NormalizeText(ReadDraftScalarRaw(item, "grossWeight"));
-                double? wKg = null;
-                if (wRaw != null)
-                {
-                    var parsed = WeightParser.Parse(wRaw);
-                    if (parsed.Success) wKg = parsed.WeightKg;
-                }
-
-                draftContainers.Add((no, isoCode, wKg, wRaw));
-            }
-        }
-
-        var finalContainers = new List<(string? No, string? Iso, double? WeightKg, string? WeightRaw)>();
-        if (finalData.TryGetProperty("containers", out var finalArr) && finalArr.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var item in finalArr.EnumerateArray())
-            {
-                if (item.ValueKind != JsonValueKind.Object) continue;
-                var no = NormalizeContainerNo(ReadFinalString(item, "containerNo"));
-                var iso = NormalizeText(ReadFinalString(item, "isoType"))?.ToUpperInvariant()
-                          ?? NormalizeText(ReadFinalString(item, "isoTypeRaw"))?.ToUpperInvariant();
-                double? wKg = item.TryGetProperty("grossWeightKg", out var kgEl) && kgEl.ValueKind == JsonValueKind.Number
-                    ? kgEl.GetDouble()
-                    : null;
-                var wRaw = NormalizeText(ReadFinalString(item, "grossWeightRaw"));
-                finalContainers.Add((no, iso, wKg, wRaw));
-            }
-        }
-
-        if (draftContainers.Count != finalContainers.Count)
-        {
-            return false;
-        }
-
-        // Order-insensitive canonical comparison by containerNo, iso, weight
-        var sortedDraft = draftContainers
-            .OrderBy(c => c.No ?? "", StringComparer.OrdinalIgnoreCase)
-            .ThenBy(c => c.Iso ?? "", StringComparer.OrdinalIgnoreCase)
-            .ThenBy(c => c.WeightKg ?? -1)
-            .ToList();
-        var sortedFinal = finalContainers
-            .OrderBy(c => c.No ?? "", StringComparer.OrdinalIgnoreCase)
-            .ThenBy(c => c.Iso ?? "", StringComparer.OrdinalIgnoreCase)
-            .ThenBy(c => c.WeightKg ?? -1)
-            .ToList();
-
-        for (int i = 0; i < sortedDraft.Count; i++)
-        {
-            var d = sortedDraft[i];
-            var f = sortedFinal[i];
-            if (!string.Equals(d.No, f.No, StringComparison.OrdinalIgnoreCase)) return false;
-            if (!string.Equals(d.Iso, f.Iso, StringComparison.OrdinalIgnoreCase)) return false;
-
-            if (d.WeightKg.HasValue && f.WeightKg.HasValue)
-            {
-                if (Math.Abs(d.WeightKg.Value - f.WeightKg.Value) > 0.01) return false;
-            }
-            else if (d.WeightKg.HasValue != f.WeightKg.HasValue)
-            {
-                return false;
-            }
-            else if (!CompareNormalizedString(d.WeightRaw, f.WeightRaw, caseInsensitive: true))
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     private static string? NormalizeText(string? value)

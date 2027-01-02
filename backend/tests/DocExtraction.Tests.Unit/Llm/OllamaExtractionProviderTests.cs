@@ -16,6 +16,7 @@ public class OllamaExtractionProviderTests
         private readonly Func<HttpRequestMessage, int, CancellationToken, Task<HttpResponseMessage>> _handler;
         public int CallCount { get; private set; }
         public string? LastRequestBody { get; private set; }
+        public Uri? LastRequestUri { get; private set; }
 
         public StubHttpMessageHandler(Func<HttpRequestMessage, int, CancellationToken, Task<HttpResponseMessage>> handler)
         {
@@ -25,6 +26,7 @@ public class OllamaExtractionProviderTests
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             CallCount++;
+            LastRequestUri = request.RequestUri;
             if (request.Content != null)
             {
                 LastRequestBody = await request.Content.ReadAsStringAsync(cancellationToken);
@@ -182,5 +184,43 @@ public class OllamaExtractionProviderTests
 
         Assert.False(result.Success);
         Assert.Equal("LLM_TIMEOUT", result.ErrorCode);
+    }
+
+    [Fact]
+    public async Task ExtractAsync_UseJsonFormatFalseAndBaseUrlOverride_ShouldOmitFormatAndRouteToCustomUrl()
+    {
+        var handler = new StubHttpMessageHandler((_, _, _) =>
+        {
+            var respJson = JsonSerializer.Serialize(new
+            {
+                model = "dg-request-phi4-mini:v2",
+                message = new { role = "assistant", content = "Result:\n{\"schema\":\"DG_REQUEST_V1\",\"schemaVersion\":\"1.0\",}\nDone." },
+                done = true,
+                prompt_eval_count = 1072,
+                eval_count = 350
+            });
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(respJson, Encoding.UTF8, "application/json")
+            });
+        });
+
+        var provider = new OllamaExtractionProvider(new HttpClient(handler), BuildConfig(), NullLogger<OllamaExtractionProvider>.Instance);
+        var result = await provider.ExtractAsync(new ExtractionRequest
+        {
+            DocId = "DOC-HF",
+            SystemPrompt = "TASK=EXTRACT SCHEMA=DG_REQUEST_V1 VERSION=1.0 MODE=EVIDENCE_STRICT",
+            UserPrompt = "<TARGET_DOCUMENT>body</TARGET_DOCUMENT>",
+            ModelOverride = "dg-request-phi4-mini:v2",
+            UseJsonSchemaFormatOverride = false,
+            UseJsonFormatOverride = false,
+            BaseUrlOverride = "http://127.0.0.1:11435/"
+        });
+
+        Assert.True(result.Success);
+        Assert.Equal("http://127.0.0.1:11435/api/chat", handler.LastRequestUri?.ToString());
+        Assert.NotNull(handler.LastRequestBody);
+        Assert.DoesNotContain("\"format\"", handler.LastRequestBody);
+        Assert.Contains("\"DG_REQUEST_V1\"", result.NormalizedJson);
     }
 }

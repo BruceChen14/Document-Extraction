@@ -1,0 +1,126 @@
+{
+  "targetSchema": "SI_V1",
+  "schemaVersion": "1.0",
+  "displayName": "Shipping Instruction (SI)",
+  "description": "Shipping Instruction (SI) V1 evidence-based raw extraction output contract. LLM outputs rawValue only; normalization is performed deterministically by C#.",
+  "maturity": "STABLE",
+  "enabled": true,
+  "validatorVersion": "1.0",
+  "modelProfileOverride": null,
+  "validatorPlugin": "si_v1",
+  "projectionPlugin": null,
+  "header": {
+    "targetTable": "si_headers",
+    "primaryKey": {
+      "column": "id",
+      "strategy": "AUTO_INCREMENT"
+    },
+    "idempotencyColumn": null,
+    "constantColumns": {
+      "data_source": "DOC_EXTRACT",
+      "created_at": "$UTC_NOW"
+    },
+    "fields": [
+      {
+        "key": "bookingNo",
+        "label": "Booking No.",
+        "description": "Carrier booking reference number.",
+        "dataType": "string",
+        "required": true,
+        "column": "booking_no"
+      },
+      {
+        "key": "shipper",
+        "label": "Shipper",
+        "description": "Shipper company name (and address if on the same field).",
+        "dataType": "string",
+        "required": true,
+        "column": "shipper_name"
+      },
+      {
+        "key": "consignee",
+        "label": "Consignee",
+        "description": "Consignee party name.",
+        "dataType": "string",
+        "required": true,
+        "column": "consignee_name"
+      },
+      {
+        "key": "notifyParty",
+        "label": "Notify Party",
+        "description": "Notify party if explicitly provided; otherwise NOT_FOUND.",
+        "dataType": "string",
+        "required": false,
+        "column": "notify_party"
+      },
+      {
+        "key": "portOfLoading",
+        "label": "Port of Loading (POL)",
+        "description": "Raw port of loading name as written in the document (do NOT convert to UN/LOCODE).",
+        "dataType": "master_data:ports",
+        "required": true,
+        "column": "pol_unlocode",
+        "rawColumn": "pol_raw"
+      },
+      {
+        "key": "portOfDischarge",
+        "label": "Port of Discharge (POD)",
+        "description": "Raw port of discharge name as written in the document (do NOT convert to UN/LOCODE).",
+        "dataType": "master_data:ports",
+        "required": true,
+        "column": "pod_unlocode",
+        "rawColumn": "pod_raw"
+      },
+      {
+        "key": "totalGrossWeight",
+        "label": "Total Gross Weight",
+        "description": "Raw total gross weight with unit if explicitly stated; otherwise NOT_FOUND. Do NOT sum container weights yourself.",
+        "dataType": "weight_kg",
+        "required": false,
+        "column": "total_gross_weight_kg",
+        "rawColumn": "total_gross_weight_raw"
+      }
+    ],
+    "headerRules": []
+  },
+  "childGroups": [
+    {
+      "key": "containers",
+      "label": "Containers",
+      "targetTable": "si_containers",
+      "foreignKeyColumn": "si_header_id",
+      "parentKeySource": "HEADER_PK",
+      "lineNoColumn": "line_no",
+      "required": true,
+      "fields": [
+        {
+          "key": "containerNo",
+          "label": "Container No.",
+          "description": "ISO 6346 container number.",
+          "dataType": "string",
+          "required": true,
+          "column": "container_no"
+        },
+        {
+          "key": "isoType",
+          "label": "ISO Type",
+          "description": "Container size/type e.g. 40HQ, 20GP, 45G1.",
+          "dataType": "master_data:container_types",
+          "required": false,
+          "column": "iso_type",
+          "rawColumn": "iso_type_raw"
+        },
+        {
+          "key": "grossWeight",
+          "label": "Gross Weight",
+          "description": "Container gross weight with unit.",
+          "dataType": "weight_kg",
+          "required": false,
+          "column": "gross_weight_kg",
+          "rawColumn": "gross_weight_raw"
+        }
+      ],
+      "rowRules": []
+    }
+  ]
+}

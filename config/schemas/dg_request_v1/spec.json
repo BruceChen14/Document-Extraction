@@ -1,0 +1,499 @@
+{
+  "targetSchema": "DG_REQUEST_V1",
+  "schemaVersion": "1.0",
+  "displayName": "DG Request (Official RPA Tables)",
+  "description": "Official Dangerous Goods (DG) Request schema aligned with IMDG.POWER_AUTOMATE_DGREQUEST_* tables (Header, Voyage, Container, Goods, SegGroup). Extracts email body only and ignores attachments.",
+  "maturity": "STABLE",
+  "enabled": true,
+  "ingestEmailAttachments": false,
+  "autoClassifyEligible": false,
+  "validatorVersion": "2.0",
+  "modelProfileOverride": "dg-request-v1-prompt-llama31",
+  "validatorPlugin": "dg_request_v1",
+  "projectionPlugin": null,
+  "header": {
+    "targetTable": "POWER_AUTOMATE_DGREQUEST_HEADER",
+    "primaryKey": {
+      "column": "REQUEST_KEY_NO",
+      "strategy": "AUTO_INCREMENT"
+    },
+    "idempotencyColumn": null,
+    "constantColumns": {
+      "REQUEST_FLAG": "N",
+      "REQUEST_IN_USER": "DOC_EXTRACT",
+      "REQUEST_IN_DATE": "$UTC_NOW"
+    },
+    "fields": [
+      {
+        "key": "operator",
+        "label": "Operator / Partner",
+        "description": "Partner carrier / operator identifier mentioned in the email (e.g. TSL, T.S.Lines, SITC).",
+        "dataType": "string",
+        "required": false,
+        "column": "REQUEST_OPERATOR",
+        "requiresInternalMapping": true,
+        "internalMappingNote": "寄件人/抬頭轉內部代碼 (TSL / SITC)"
+      },
+      {
+        "key": "bookingRef",
+        "label": "Booking Ref No.",
+        "description": "Booking number / booking reference number (REQUEST_REF).",
+        "dataType": "string",
+        "required": true,
+        "column": "REQUEST_REF"
+      },
+      {
+        "key": "reqNo",
+        "label": "Request / S/O / DG Ref No.",
+        "description": "Shipper ref no. (S/O), Request Number, or partner DG Ref No. (REQUEST_REQ_NO).",
+        "dataType": "string",
+        "required": false,
+        "column": "REQUEST_REQ_NO"
+      },
+      {
+        "key": "addInfo",
+        "label": "Emergency Contact / Add Info",
+        "description": "24h emergency contact name/phone or header-level additional info (REQUEST_ADD_INFO).",
+        "dataType": "string",
+        "required": false,
+        "column": "REQUEST_ADD_INFO"
+      },
+      {
+        "key": "otherDetails",
+        "label": "Other Details / Remarks",
+        "description": "Header-level other details or special remarks if explicitly stated (do NOT put EMS codes here; leave NOT_FOUND if absent).",
+        "dataType": "string",
+        "required": false,
+        "column": "REQUEST_OTHER_DETAILS"
+      }
+    ],
+    "headerRules": []
+  },
+  "childGroups": [
+    {
+      "key": "voyages",
+      "label": "Voyages (POWER_AUTOMATE_DGREQUEST_VOYAGE)",
+      "targetTable": "POWER_AUTOMATE_DGREQUEST_VOYAGE",
+      "foreignKeyColumn": "REQUEST_KEY_NO",
+      "parentKeySource": "HEADER_PK",
+      "lineNoColumn": "REQUEST_CARR_SEQ",
+      "constantColumns": {
+        "REQUEST_IN_USER": "DOC_EXTRACT",
+        "REQUEST_IN_DATE": "$UTC_NOW"
+      },
+      "required": true,
+      "fields": [
+        {
+          "key": "vessel",
+          "label": "Vessel Name",
+          "description": "Full vessel name (e.g. YM ENLIGHTENMENT, YM IDEALS, TS KWANGYANG). Note: Some partner emails swap Vessel and Voyage labels—always put the ship name here.",
+          "dataType": "string",
+          "regex": "^(?!\\d{2,4}[A-Za-z]?$)(?=.*[A-Za-z]{2,}).+$",
+          "required": true,
+          "column": "REQUEST_VESSEL",
+          "requiresInternalMapping": true,
+          "internalMappingNote": "船名全名轉 4 碼船代 (如 YM INTELLIGENT → YITL)"
+        },
+        {
+          "key": "voyage",
+          "label": "Voyage No.",
+          "description": "Voyage number (e.g. 093S, 462N, 0088S). Note: Some partner emails swap Vessel and Voyage labels—always put the voyage code here.",
+          "dataType": "string",
+          "regex": "^(?=.*\\d)[A-Za-z0-9\\-\\s()]{2,25}$",
+          "required": true,
+          "column": "REQUEST_VOYAGE",
+          "requiresInternalMapping": true,
+          "internalMappingNote": "內部航次代碼 (如 TCX2642S / CAT2643S；轉船時取 YM 母船段)"
+        },
+        {
+          "key": "commonVoyage",
+          "label": "Common Voyage",
+          "description": "Secondary/common voyage number in parentheses if stated (e.g. 088S in '0088S (088S)').",
+          "dataType": "string",
+          "required": false,
+          "column": "REQUEST_COMN_VOY"
+        },
+        {
+          "key": "pol",
+          "label": "Port of Loading (LPORT)",
+          "description": "Port of Loading (POL) as written in the email (e.g. KRPUS, CNSKU, TAICHUNG, PHMNN).",
+          "dataType": "string",
+          "required": true,
+          "column": "REQUEST_LPORT",
+          "requiresInternalMapping": true,
+          "internalMappingNote": "裝港文字轉 UN/LOCODE (如 RIZHAO, CHINA → CNRZH)"
+        },
+        {
+          "key": "dport",
+          "label": "Port of Discharge / Transfer (DPORT)",
+          "description": "Discharge port or Port of Transfer. If no separate Final Destination/POD is listed, discharge port also serves as POD.",
+          "dataType": "string",
+          "required": true,
+          "column": "REQUEST_DPORT",
+          "requiresInternalMapping": true,
+          "internalMappingNote": "卸港文字轉 UN/LOCODE (如 TAICHUNG → TWTXG)"
+        },
+        {
+          "key": "pod",
+          "label": "Final Destination / POD",
+          "description": "Final destination or POD when stated; if not separately written, may match discharge port (dport).",
+          "dataType": "string",
+          "required": false,
+          "column": "REQUEST_POD",
+          "requiresInternalMapping": true,
+          "internalMappingNote": "目的港文字轉 UN/LOCODE"
+        },
+        {
+          "key": "feeder",
+          "label": "Feeder Flag",
+          "description": "Feeder vessel indicator if explicitly stated (Y/N).",
+          "dataType": "string",
+          "required": false,
+          "column": "REQUEST_FEEDER"
+        }
+      ],
+      "rowRules": []
+    },
+    {
+      "key": "containers",
+      "label": "Containers (POWER_AUTOMATE_DGREQUEST_CONTAINER)",
+      "targetTable": "POWER_AUTOMATE_DGREQUEST_CONTAINER",
+      "foreignKeyColumn": "REQUEST_KEY_NO",
+      "parentKeySource": "HEADER_PK",
+      "lineNoColumn": "REQUEST_CTNR_SEQ",
+      "constantColumns": {
+        "REQUEST_IN_USER": "DOC_EXTRACT",
+        "REQUEST_IN_DATE": "$UTC_NOW"
+      },
+      "required": true,
+      "fields": [
+        {
+          "key": "containerCount",
+          "label": "Container Qty",
+          "description": "Number of containers for this size/type (e.g. 1, 2, 4).",
+          "dataType": "number",
+          "required": true,
+          "minValue": 1,
+          "column": "REQUEST_CTNR_SUM"
+        },
+        {
+          "key": "containerSize",
+          "label": "Container Size (2-char)",
+          "description": "2-digit container size code (e.g. 20, 40).",
+          "dataType": "string",
+          "regex": "^\\d{2}$",
+          "required": true,
+          "column": "REQUEST_CTNR_SIZE"
+        },
+        {
+          "key": "containerType",
+          "label": "Container Type (2-char)",
+          "description": "2-letter container type code (e.g. GP, HQ, TK, RF, RH, OT, FR).",
+          "dataType": "string",
+          "regex": "^[A-Za-z]{2}$",
+          "required": true,
+          "column": "REQUEST_CTNR_TYPE",
+          "requiresInternalMapping": true,
+          "internalMappingNote": "櫃型代碼對照 (GP → DC、RH → RQ、HC → HQ)"
+        }
+      ],
+      "rowRules": []
+    },
+    {
+      "key": "goods",
+      "label": "Dangerous Goods (POWER_AUTOMATE_DGREQUEST_GOODS)",
+      "targetTable": "POWER_AUTOMATE_DGREQUEST_GOODS",
+      "foreignKeyColumn": "REQUEST_KEY_NO",
+      "parentKeySource": "HEADER_PK",
+      "lineNoColumn": "REQUEST_SEQ",
+      "constantColumns": {
+        "REQUEST_IN_USER": "DOC_EXTRACT",
+        "REQUEST_IN_DATE": "$UTC_NOW"
+      },
+      "required": true,
+      "fields": [
+        {
+          "key": "unNo",
+          "label": "UN No.",
+          "description": "4-digit UN number (e.g. 2794, 3077, 2265, 2929).",
+          "dataType": "string",
+          "regex": "^(UN)?\\s*\\d{4}$",
+          "required": true,
+          "column": "REQUEST_UNNO"
+        },
+        {
+          "key": "imdgClass",
+          "label": "IMDG Class",
+          "description": "Primary IMDG hazard class (e.g. 3, 6.1, 8, 9, 2.2).",
+          "dataType": "string",
+          "regex": "^\\d(\\.\\d)?$",
+          "required": true,
+          "column": "REQUEST_CLASS"
+        },
+        {
+          "key": "psn",
+          "label": "Proper Shipping Name (PSN)",
+          "description": "Official Proper Shipping Name as stated in the email.",
+          "dataType": "string",
+          "required": true,
+          "column": "REQUEST_PSN"
+        },
+        {
+          "key": "techName",
+          "label": "Technical / Chemical Name",
+          "description": "Technical name or chemical name if stated.",
+          "dataType": "string",
+          "required": false,
+          "column": "REQUEST_TECH_NAME"
+        },
+        {
+          "key": "packingGroup",
+          "label": "Packing Group (PG)",
+          "description": "IMDG Packing Group: I, II, or III (NOT_FOUND if blank/NIL/NA).",
+          "dataType": "enum",
+          "allowedValues": ["I", "II", "III"],
+          "required": false,
+          "column": "REQUEST_PG"
+        },
+        {
+          "key": "flashPoint",
+          "label": "Flash Point Value",
+          "description": "Flash point numeric/text value (e.g. 59, 0, 253, -10). Use NOT_FOUND if NIL/NA/blank.",
+          "dataType": "string",
+          "required": false,
+          "column": "REQUEST_TEMP"
+        },
+        {
+          "key": "flashPointUnit",
+          "label": "Flash Point Unit",
+          "description": "Flash point unit (e.g. C, °C, ℃, F).",
+          "dataType": "string",
+          "required": false,
+          "column": "REQUEST_TEMP_UNIT"
+        },
+        {
+          "key": "grossWeight",
+          "label": "Gross Weight",
+          "description": "Numeric gross weight value (e.g. 18855, 22000, 10,000.000).",
+          "dataType": "number",
+          "required": false,
+          "minValue": 0,
+          "column": "REQUEST_GROSS_WGT"
+        },
+        {
+          "key": "grossWeightUnit",
+          "label": "Gross Weight Unit",
+          "description": "Gross weight unit (e.g. KGS, KG, MT).",
+          "dataType": "string",
+          "required": false,
+          "column": "REQUEST_GROSS_WGT_UNIT",
+          "requiresInternalMapping": true,
+          "internalMappingNote": "重量單位正規化 (KGS → KG)"
+        },
+        {
+          "key": "netWeight",
+          "label": "Net Weight",
+          "description": "Numeric net weight value (e.g. 18430, 20000, 10,000.000).",
+          "dataType": "number",
+          "required": false,
+          "minValue": 0,
+          "column": "REQUEST_NET_WGT"
+        },
+        {
+          "key": "netWeightUnit",
+          "label": "Net Weight Unit",
+          "description": "Net weight unit (e.g. KGS, KG, MT).",
+          "dataType": "string",
+          "required": false,
+          "column": "REQUEST_NET_WGT_UNIT",
+          "requiresInternalMapping": true,
+          "internalMappingNote": "重量單位正規化 (KGS → KG)"
+        },
+        {
+          "key": "capacity",
+          "label": "Capacity / Volume",
+          "description": "Numeric capacity or volume (e.g. 20, 24).",
+          "dataType": "number",
+          "required": false,
+          "minValue": 0,
+          "column": "REQUEST_CAPACITY"
+        },
+        {
+          "key": "capacityUnit",
+          "label": "Capacity Unit",
+          "description": "Capacity unit (e.g. L, CBM, M3).",
+          "dataType": "string",
+          "required": false,
+          "column": "REQUEST_CAPACITY_UNIT"
+        },
+        {
+          "key": "innerPkgQty",
+          "label": "Inner Package Qty",
+          "description": "Numeric quantity of inner packages (NOT_FOUND if NO/NIL/blank).",
+          "dataType": "number",
+          "required": false,
+          "minValue": 0,
+          "column": "REQUEST_NUM_IN_PKG"
+        },
+        {
+          "key": "innerPkgType",
+          "label": "Inner Package Type / Code",
+          "description": "Inner package type or packaging code.",
+          "dataType": "string",
+          "required": false,
+          "column": "REQUEST_INPKG_TYPE"
+        },
+        {
+          "key": "innerPkgDesc",
+          "label": "Inner Package Description",
+          "description": "Inner package description text.",
+          "dataType": "string",
+          "required": false,
+          "column": "REQUEST_INPKG_DESC"
+        },
+        {
+          "key": "outerPkgQty",
+          "label": "Outer Package Qty",
+          "description": "Numeric quantity of outer packages (e.g. 60, 800, 1).",
+          "dataType": "number",
+          "required": false,
+          "minValue": 0,
+          "column": "REQUEST_NUM_OUT_PKG"
+        },
+        {
+          "key": "outerPkgType",
+          "label": "Outer Package Type / Code",
+          "description": "Outer packaging code or type (e.g. 5M2, 1A1, TK, PALLETS, BAGS).",
+          "dataType": "string",
+          "required": false,
+          "column": "REQUEST_OUTPKG_TYPE"
+        },
+        {
+          "key": "outerPkgDesc",
+          "label": "Outer Package Description",
+          "description": "Full outer package description (e.g. Steel drums, non-removable head; ISO TANK; BAGS).",
+          "dataType": "string",
+          "required": false,
+          "column": "REQUEST_OUTPKG_DESC"
+        },
+        {
+          "key": "nec",
+          "label": "Net Explosive Content (NEC)",
+          "description": "Numeric net explosive weight/content if stated.",
+          "dataType": "number",
+          "required": false,
+          "minValue": 0,
+          "column": "REQUEST_NEC"
+        },
+        {
+          "key": "necUnit",
+          "label": "NEC Unit",
+          "description": "Unit for NEC (e.g. KG, KGS).",
+          "dataType": "string",
+          "required": false,
+          "column": "REQUEST_NEC_UNIT"
+        },
+        {
+          "key": "commodityName",
+          "label": "Commodity Name",
+          "description": "Commercial/commodity name if separately stated.",
+          "dataType": "string",
+          "required": false,
+          "column": "REQUEST_CMD_NAME"
+        },
+        {
+          "key": "marinePollutant",
+          "label": "Marine Pollutant (MP)",
+          "description": "Marine pollutant flag as written (e.g. Y, N, YES, NO).",
+          "dataType": "string",
+          "required": false,
+          "column": "REQUEST_MP",
+          "requiresInternalMapping": true,
+          "internalMappingNote": "布林旗標對照 (Y/YES → P、NO → N)"
+        },
+        {
+          "key": "limitedQty",
+          "label": "Limited Quantity (LQ)",
+          "description": "Limited quantity flag as written (e.g. Y, N, YES, NO).",
+          "dataType": "string",
+          "required": false,
+          "column": "REQUEST_LQ",
+          "requiresInternalMapping": true,
+          "internalMappingNote": "限量旗標對照 (Y/LQ → YES / TLQ)"
+        },
+        {
+          "key": "exceptedQty",
+          "label": "Excepted Quantity (EQ)",
+          "description": "Excepted quantity flag as written (e.g. Y, N, YES, NO).",
+          "dataType": "string",
+          "required": false,
+          "column": "REQUEST_EQ"
+        },
+        {
+          "key": "controlTemp",
+          "label": "Control Temp (CT)",
+          "description": "Control temperature if explicitly stated.",
+          "dataType": "string",
+          "required": false,
+          "column": "REQUEST_CT"
+        },
+        {
+          "key": "emergencyTemp",
+          "label": "Emergency Temp (ET)",
+          "description": "Emergency temperature if explicitly stated.",
+          "dataType": "string",
+          "required": false,
+          "column": "REQUEST_ET"
+        },
+        {
+          "key": "goodsAddInfo",
+          "label": "Goods Additional Info",
+          "description": "Subsidiary hazard, EMS, or item-level remarks if stated.",
+          "dataType": "string",
+          "required": false,
+          "column": "REQUEST_ADD_INFO"
+        }
+      ],
+      "rowRules": [
+        {
+          "type": "LTE",
+          "left": "netWeight",
+          "right": "grossWeight",
+          "message": "Net weight must not exceed gross weight."
+        }
+      ]
+    },
+    {
+      "key": "segGroups",
+      "label": "Segregation Groups (POWER_AUTOMATE_DGREQUEST_SEGGROUP)",
+      "targetTable": "POWER_AUTOMATE_DGREQUEST_SEGGROUP",
+      "foreignKeyColumn": "REQUEST_KEY_NO",
+      "parentKeySource": "HEADER_PK",
+      "lineNoColumn": "REQUEST_SEG_GROUP_SEQ",
+      "constantColumns": {
+        "REQUEST_IN_USER": "DOC_EXTRACT",
+        "REQUEST_IN_DATE": "$UTC_NOW"
+      },
+      "required": false,
+      "fields": [
+        {
+          "key": "goodsSeq",
+          "label": "Goods Seq",
+          "description": "1-based goods sequence number this segregation group applies to.",
+          "dataType": "number",
+          "required": false,
+          "column": "REQUEST_GOODS_SEQ"
+        },
+        {
+          "key": "segGroupCode",
+          "label": "Segregation Group Code",
+          "description": "IMDG segregation group code when explicitly specified (skip / NOT_FOUND if NONE or blank).",
+          "dataType": "string",
+          "required": true,
+          "column": "REQUEST_SEG_GROUP_CODE"
+        }
+      ],
+      "rowRules": []
+    }
+  ]
+}

@@ -1,0 +1,159 @@
+{
+  "targetSchema": "DG_BOOKING_V1",
+  "schemaVersion": "1.0",
+  "displayName": "Dangerous Goods (DG) Booking",
+  "description": "Draft extraction schema for Dangerous Goods (DG) Booking requests generated from assumed DDL with declarative UN/IMDG/PackingGroup/FlashPoint/Weight rules.",
+  "maturity": "DRAFT",
+  "enabled": true,
+  "validatorVersion": "2.0",
+  "modelProfileOverride": null,
+  "validatorPlugin": null,
+  "projectionPlugin": null,
+  "header": {
+    "targetTable": "dg_bookings",
+    "primaryKey": {
+      "column": "id",
+      "strategy": "AUTO_INCREMENT"
+    },
+    "idempotencyColumn": null,
+    "constantColumns": {
+      "data_source": "DOC_EXTRACT",
+      "create_user": "SYSTEM_AI",
+      "created_at": "$UTC_NOW"
+    },
+    "fields": [
+      {
+        "key": "bookingNo",
+        "label": "Booking No.",
+        "description": "Carrier booking reference number.",
+        "dataType": "string",
+        "required": true,
+        "column": "booking_no"
+      },
+      {
+        "key": "shipper",
+        "label": "Shipper",
+        "description": "Shipper company name.",
+        "dataType": "string",
+        "required": true,
+        "column": "shipper_name"
+      },
+      {
+        "key": "emergencyContact",
+        "label": "24h Emergency Contact",
+        "description": "24-hour emergency response contact name and/or telephone number.",
+        "dataType": "string",
+        "required": true,
+        "column": "emergency_contact"
+      },
+      {
+        "key": "portOfLoading",
+        "label": "Port of Loading (POL)",
+        "description": "Raw port of loading name as written in the document.",
+        "dataType": "master_data:ports",
+        "required": false,
+        "column": "pol_unlocode",
+        "rawColumn": "pol_raw"
+      },
+      {
+        "key": "portOfDischarge",
+        "label": "Port of Discharge (POD)",
+        "description": "Raw port of discharge name as written in the document.",
+        "dataType": "master_data:ports",
+        "required": false,
+        "column": "pod_unlocode",
+        "rawColumn": "pod_raw"
+      }
+    ],
+    "headerRules": []
+  },
+  "childGroups": [
+    {
+      "key": "dgItems",
+      "label": "Dangerous Goods Items",
+      "targetTable": "dg_booking_items",
+      "foreignKeyColumn": "booking_id",
+      "parentKeySource": "HEADER_PK",
+      "lineNoColumn": "line_no",
+      "required": true,
+      "fields": [
+        {
+          "key": "unNumber",
+          "label": "UN No.",
+          "description": "4-digit UN number e.g. UN 1993.",
+          "dataType": "string",
+          "regex": "^(UN)?\\s*\\d{4}$",
+          "required": true,
+          "column": "un_number"
+        },
+        {
+          "key": "imdgClass",
+          "label": "IMDG Class",
+          "description": "IMDG hazard class (e.g. 3, 2.1, 8, 9).",
+          "dataType": "string",
+          "required": true,
+          "column": "imdg_class"
+        },
+        {
+          "key": "properShippingName",
+          "label": "Proper Shipping Name (PSN)",
+          "description": "Official Proper Shipping Name of the dangerous goods.",
+          "dataType": "string",
+          "required": true,
+          "column": "proper_shipping_name"
+        },
+        {
+          "key": "packingGroup",
+          "label": "Packing Group",
+          "description": "IMDG Packing Group: I, II, or III.",
+          "dataType": "enum",
+          "allowedValues": ["I", "II", "III"],
+          "required": false,
+          "column": "packing_group"
+        },
+        {
+          "key": "flashPoint",
+          "label": "Flash Point",
+          "description": "Flash point temperature with unit (e.g. 23 C or 73.4 F). Mandatory for IMDG Class 3.",
+          "dataType": "temperature_c",
+          "required": false,
+          "column": "flash_point_c",
+          "rawColumn": "flash_point_raw"
+        },
+        {
+          "key": "grossWeight",
+          "label": "Gross Weight",
+          "description": "Gross weight with unit.",
+          "dataType": "weight_kg",
+          "required": false,
+          "column": "gross_weight_kg",
+          "rawColumn": "gross_weight_raw"
+        },
+        {
+          "key": "netWeight",
+          "label": "Net Weight",
+          "description": "Net weight with unit (must not exceed gross weight).",
+          "dataType": "weight_kg",
+          "required": false,
+          "column": "net_weight_kg",
+          "rawColumn": "net_weight_raw"
+        }
+      ],
+      "rowRules": [
+        {
+          "type": "LTE",
+          "left": "netWeight",
+          "right": "grossWeight",
+          "message": "Net weight must not exceed gross weight."
+        },
+        {
+          "type": "REQUIRED_WHEN",
+          "field": "flashPoint",
+          "whenField": "imdgClass",
+          "whenEquals": "3",
+          "message": "Flash point is mandatory for IMDG Class 3 flammable liquids."
+        }
+      ]
+    }
+  ]
+}

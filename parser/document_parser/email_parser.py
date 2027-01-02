@@ -24,8 +24,88 @@ QUOTE_SPLIT_PATTERNS = [
     re.compile(r"^\s*-{3,}\s*Original Message\s*-{3,}\s*$", re.IGNORECASE | re.MULTILINE),
     re.compile(r"^\s*-{3,}\s*Forwarded message\s*-{3,}\s*$", re.IGNORECASE | re.MULTILINE),
     re.compile(r"^\s*On .+ wrote:\s*$", re.IGNORECASE | re.MULTILINE),
-    re.compile(r"^\s*From:\s+.+\r?\n(?:Sent|Date):\s+.+", re.IGNORECASE | re.MULTILINE),
+    re.compile(r"^\s*(?:From|寄件者|發件人|发件人)\s*[:：]\s*.+\r?\n\s*(?:Sent|Date|傳送時間|寄件日期|發送時間|发送时间)\s*[:：]\s*.+", re.IGNORECASE | re.MULTILINE),
 ]
+
+HTML_ORIG_BOUNDARY_RE = re.compile(
+    r"^\s*-{3,}\s*(?:Original Message|Forwarded message)\s*-{3,}\s*$",
+    re.IGNORECASE,
+)
+HTML_FROM_HEADER_RE = re.compile(r"^\s*(?:From|寄件者|發件人|发件人)\s*[:：]", re.IGNORECASE)
+HTML_SENT_HEADER_RE = re.compile(r"^\s*(?:Sent|Date|傳送時間|寄件日期|發送時間|发送时间)\s*[:：]", re.IGNORECASE)
+HTML_STRUCTURED_FIELD_RE = re.compile(r"^\s*(?:\d{1,2}\s*[:.)]\s*\S|.{2,40}\s*[:：]\s*\S)")
+
+
+def split_html_inline_quote_items(
+    latest_items: list[dict],
+    quoted_items: list[dict],
+) -> tuple[list[dict], list[dict]]:
+    """
+    Detect Outlook / enterprise HTML reply & forward thread boundaries that are not wrapped
+    in <blockquote> or <div id="divRplyFwdMsg"> (e.g., plain <p>From: ... <p>Sent: ... or
+    -----Original Message-----).
+
+    Cover-note aware: if the top section before the first boundary is only a brief forwarding
+    cover note (no table cells and fewer than 3 structured key:value lines and < 12 items),
+    preserve the first forwarded message in LATEST_BODY and split at the next history boundary.
+    """
+    if not latest_items:
+        return latest_items, quoted_items
+
+    boundaries: list[int] = []
+    n = len(latest_items)
+    for i, item in enumerate(latest_items):
+        if item.get("type") == "table_cell":
+            continue
+        txt = (item.get("text") or "").strip()
+        if not txt:
+            continue
+        if HTML_ORIG_BOUNDARY_RE.match(txt):
+            boundaries.append(i)
+            continue
+        if HTML_FROM_HEADER_RE.match(txt):
+            # Look ahead within next 4 non-empty text items for Sent/Date header
+            lookahead = [
+                (latest_items[j].get("text") or "").strip()
+                for j in range(i + 1, min(i + 5, n))
+                if latest_items[j].get("type") != "table_cell"
+            ]
+            if any(HTML_SENT_HEADER_RE.match(t) for t in lookahead):
+                # Avoid duplicate boundary right after -----Original Message-----
+                if not boundaries or i - boundaries[-1] > 2:
+                    boundaries.append(i)
+
+    if not boundaries:
+        return latest_items, quoted_items
+
+    def _has_substantive_content(items_slice: list[dict]) -> bool:
+        if any(it.get("type") == "table_cell" for it in items_slice):
+            return True
+        if len(items_slice) >= 12:
+            return True
+        kv_hits = sum(
+            1 for it in items_slice
+            if HTML_STRUCTURED_FIELD_RE.match((it.get("text") or "").strip())
+            and not HTML_FROM_HEADER_RE.match((it.get("text") or "").strip())
+            and not HTML_SENT_HEADER_RE.match((it.get("text") or "").strip())
+        )
+        return kv_hits >= 3
+
+    split_idx: Optional[int] = None
+    for b_idx in boundaries:
+        if _has_substantive_content(latest_items[:b_idx]):
+            split_idx = b_idx
+            break
+
+    if split_idx is None:
+        return latest_items, quoted_items
+
+    kept_latest = latest_items[:split_idx]
+    moved_quoted = [
+        {**it, "section": "QUOTED_HISTORY"}
+        for it in latest_items[split_idx:]
+    ]
+    return kept_latest, moved_quoted + quoted_items
 
 STRIP_CONTENT_TAGS = {"script", "style", "iframe", "object", "embed", "noscript", "head"}
 ALLOWED_SANITIZED_TAGS = {
@@ -412,20 +492,11 @@ def parse_eml_document(
         hp.close()
         sanitized_html = "".join(hp.sanitized_parts)
 
-        # Also check plain-text quote markers inside latest_items (e.g. "-----Original Message-----")
-        final_latest: list[dict] = []
-        final_quoted: list[dict] = []
-        switched_to_quote = False
-        for item in hp.latest_items:
-            if not switched_to_quote and item["type"] == "text":
-                if any(pat.search(item["text"]) for pat in QUOTE_SPLIT_PATTERNS):
-                    switched_to_quote = True
-            if switched_to_quote:
-                item = dict(item, section="QUOTED_HISTORY")
-                final_quoted.append(item)
-            else:
-                final_latest.append(item)
-        final_quoted.extend(hp.quoted_items)
+        # Separate inline Outlook/forward thread markers while keeping cover-note forwards intact
+        final_latest, final_quoted = split_html_inline_quote_items(
+            hp.latest_items,
+            hp.quoted_items,
+        )
 
         latest_lines_acc: list[str] = []
         cursor = 0

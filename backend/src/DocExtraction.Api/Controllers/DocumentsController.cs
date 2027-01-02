@@ -1,5 +1,8 @@
+using System.Text.Json;
+using DocExtraction.Application.DomainCore;
 using DocExtraction.Application.DTOs;
 using DocExtraction.Application.Interfaces;
+using DocExtraction.Application.SchemaSpec;
 using DocExtraction.Application.Services;
 using DocExtraction.Domain.Enums;
 using Microsoft.AspNetCore.Mvc;
@@ -13,33 +16,54 @@ public class DocumentUploadForm
     public string SchemaVersion { get; set; } = "1.0";
 }
 
+public sealed class ReclassifyDocumentRequest
+{
+    public string TargetSchema { get; set; } = string.Empty;
+    public string? SchemaVersion { get; set; }
+    public string? Reviewer { get; set; }
+    public bool AutoExtract { get; set; } = false;
+}
+
+public sealed class UpdateTemplateGroupRequest
+{
+    public string? TemplateGroup { get; set; }
+}
+
 [ApiController]
 [Route("api/[controller]")]
 public class DocumentsController : ControllerBase
 {
+    private static readonly JsonSerializerOptions CamelCaseJsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true
+    };
+
     private readonly DocumentIngestionService _ingestionService;
     private readonly DocumentParsingService _parsingService;
-    private readonly DocumentExtractionService _extractionService;
+    private readonly ITaskRuntime _taskRuntime;
     private readonly DocumentValidationService _validationService;
     private readonly IDocumentRepository _documentRepository;
     private readonly IFileStorageService _fileStorageService;
+    private readonly ISchemaRegistry _schemaRegistry;
     private readonly ILogger<DocumentsController> _logger;
 
     public DocumentsController(
         DocumentIngestionService ingestionService,
         DocumentParsingService parsingService,
-        DocumentExtractionService extractionService,
+        ITaskRuntime taskRuntime,
         DocumentValidationService validationService,
         IDocumentRepository documentRepository,
         IFileStorageService fileStorageService,
+        ISchemaRegistry schemaRegistry,
         ILogger<DocumentsController> logger)
     {
         _ingestionService = ingestionService;
         _parsingService = parsingService;
-        _extractionService = extractionService;
+        _taskRuntime = taskRuntime;
         _validationService = validationService;
         _documentRepository = documentRepository;
         _fileStorageService = fileStorageService;
+        _schemaRegistry = schemaRegistry;
         _logger = logger;
     }
 
@@ -162,8 +186,13 @@ public class DocumentsController : ControllerBase
             sha256 = doc.Sha256,
             status = doc.Status.ToString(),
             modelName = doc.ModelName,
+            modelProfileId = doc.ModelProfileId,
+            inferenceMode = doc.InferenceMode,
             promptVersion = doc.PromptVersion,
+            templateGroup = doc.TemplateGroup,
+            classificationJson = doc.ClassificationJson,
             draftJson = doc.DraftJson,
+            verifiedExtractionJson = doc.VerifiedExtractionJson,
             finalJson = doc.FinalJson,
             validationErrors = doc.ValidationErrors,
             processingError = doc.ProcessingError,
@@ -246,6 +275,160 @@ public class DocumentsController : ControllerBase
         }
     }
 
+    [HttpPatch("{docId}/template-group")]
+    public async Task<IActionResult> UpdateTemplateGroup(
+        string docId,
+        [FromBody] UpdateTemplateGroupRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var doc = await _documentRepository.GetByIdAsync(docId, includeDetails: false, cancellationToken);
+        if (doc == null)
+        {
+            return NotFound(new { error = $"Document '{docId}' not found." });
+        }
+
+        doc.TemplateGroup = string.IsNullOrWhiteSpace(request?.TemplateGroup)
+            ? null
+            : request.TemplateGroup.Trim();
+        doc.UpdatedAt = DateTime.UtcNow;
+        await _documentRepository.SaveChangesAsync(cancellationToken);
+
+        return Ok(new
+        {
+            docId = doc.DocId,
+            templateGroup = doc.TemplateGroup
+        });
+    }
+
+    [HttpPost("{docId}/classify")]
+    [ProducesResponseType(typeof(TaskExecutionResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> ClassifyDocument(
+        string docId,
+        [FromQuery] bool dryRun = false,
+        [FromQuery] bool disableLlmFallback = false,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var correlationId = HttpContext?.Items["CorrelationId"]?.ToString() ?? HttpContext?.TraceIdentifier;
+            var result = await _taskRuntime.DispatchAsync(
+                new TaskExecutionContext
+                {
+                    ExecutionId = string.Empty,
+                    TaskId = ShippingDocumentClassifyTaskHandler.TaskIdValue,
+                    CorrelationId = correlationId,
+                    DocId = docId,
+                    DryRun = dryRun,
+                    Parameters = new Dictionary<string, object?>
+                    {
+                        ["disableLlmFallback"] = disableLlmFallback
+                    }
+                },
+                cancellationToken);
+            return Ok(result);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { error = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(new { error = ex.Message });
+        }
+    }
+
+    [HttpPost("{docId}/reclassify")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> ReclassifyDocument(
+        string docId,
+        [FromBody] ReclassifyDocumentRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (request == null || string.IsNullOrWhiteSpace(request.TargetSchema))
+        {
+            return BadRequest(new { error = "TargetSchema is required for reclassification." });
+        }
+
+        var normalizedSchema = request.TargetSchema.Trim().ToUpperInvariant();
+        var spec = _schemaRegistry.GetSpec(normalizedSchema, request.SchemaVersion)
+            ?? _schemaRegistry.GetSpec(normalizedSchema);
+        if (spec == null || !spec.Enabled)
+        {
+            return BadRequest(new { error = $"Target schema '{request.TargetSchema}' is not registered or is disabled." });
+        }
+
+        var doc = await _documentRepository.GetByIdAsync(docId, includeDetails: false, cancellationToken);
+        if (doc == null)
+        {
+            return NotFound(new { error = $"Document '{docId}' not found." });
+        }
+
+        if (doc.Status != DocumentStatus.PENDING_REVIEW && doc.Status != DocumentStatus.PARSED)
+        {
+            return Conflict(new
+            {
+                error = $"Document '{docId}' is in status '{doc.Status}'. Only PENDING_REVIEW or PARSED documents can be reclassified."
+            });
+        }
+
+        var previousSchema = doc.TargetSchema;
+        doc.TargetSchema = spec.TargetSchema;
+        doc.SchemaVersion = spec.SchemaVersion;
+        doc.ValidationErrors = null;
+        doc.ProcessingError = null;
+        doc.ErrorStage = null;
+        doc.DraftJson = null;
+
+        var details = JsonSerializer.Serialize(new
+        {
+            previousSchema,
+            newSchema = spec.TargetSchema,
+            schemaVersion = spec.SchemaVersion,
+            reviewer = string.IsNullOrWhiteSpace(request.Reviewer) ? "reviewer_local" : request.Reviewer.Trim()
+        });
+
+        if (doc.Status == DocumentStatus.PENDING_REVIEW)
+        {
+            var transitionEv = doc.TransitionTo(DocumentStatus.PARSED, "DOCUMENT_RECLASSIFIED", details);
+            await _documentRepository.AddEventAsync(transitionEv, cancellationToken);
+        }
+        else
+        {
+            await _documentRepository.AddEventAsync(new Domain.Entities.DocumentEvent
+            {
+                DocId = doc.DocId,
+                EventType = "DOCUMENT_RECLASSIFIED",
+                FromStatus = doc.Status.ToString(),
+                ToStatus = doc.Status.ToString(),
+                DetailsJson = details,
+                CreatedAt = DateTime.UtcNow
+            }, cancellationToken);
+        }
+
+        await _documentRepository.SaveChangesAsync(cancellationToken);
+
+        ExtractDocumentApiResponse? extraction = null;
+        if (request.AutoExtract && !string.IsNullOrWhiteSpace(doc.DocReprPath))
+        {
+            extraction = await DispatchExtractTaskAsync(docId, null, null, null, cancellationToken);
+        }
+
+        return Ok(new
+        {
+            docId = doc.DocId,
+            previousSchema,
+            targetSchema = doc.TargetSchema,
+            schemaVersion = doc.SchemaVersion,
+            status = extraction?.Status ?? doc.Status.ToString(),
+            extraction
+        });
+    }
+
     [HttpPost("{docId}/extract")]
     [ProducesResponseType(typeof(ExtractDocumentApiResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -253,12 +436,13 @@ public class DocumentsController : ControllerBase
     public async Task<IActionResult> ExtractDocument(
         string docId,
         [FromQuery] string? model = null,
-        [FromQuery] bool useFewShot = true,
+        [FromQuery] bool? useFewShot = null,
+        [FromQuery] string? modelProfile = null,
         CancellationToken cancellationToken = default)
     {
         try
         {
-            var result = await _extractionService.ExtractDocumentAsync(docId, model, useFewShot, cancellationToken);
+            var result = await DispatchExtractTaskAsync(docId, model, useFewShot, modelProfile, cancellationToken);
             return Ok(result);
         }
         catch (KeyNotFoundException ex)
@@ -332,7 +516,7 @@ public class DocumentsController : ControllerBase
                 string.Equals(doc.ErrorStage, "EXTRACTION", StringComparison.OrdinalIgnoreCase) &&
                 !string.IsNullOrWhiteSpace(doc.DocReprPath))
             {
-                var retryResult = await _extractionService.ExtractDocumentAsync(docId, cancellationToken: cancellationToken);
+                var retryResult = await DispatchExtractTaskAsync(docId, null, null, doc.ModelProfileId, cancellationToken);
                 return Ok(retryResult);
             }
 
@@ -390,13 +574,70 @@ public class DocumentsController : ControllerBase
         return File(stream, contentType, doc.OriginalFilename ?? "download.bin");
     }
 
+    private async Task<ExtractDocumentApiResponse> DispatchExtractTaskAsync(
+        string docId,
+        string? modelOverride,
+        bool? useFewShot,
+        string? modelProfile,
+        CancellationToken cancellationToken)
+    {
+        var parameters = new Dictionary<string, object?>();
+        if (!string.IsNullOrWhiteSpace(modelOverride))
+        {
+            parameters["modelOverride"] = modelOverride;
+        }
+        if (useFewShot.HasValue)
+        {
+            parameters["useFewShot"] = useFewShot.Value;
+        }
+
+        var correlationId = HttpContext?.Items["CorrelationId"]?.ToString() ?? HttpContext?.TraceIdentifier;
+        var executionResult = await _taskRuntime.DispatchAsync(
+            new TaskExecutionContext
+            {
+                ExecutionId = string.Empty,
+                TaskId = ShippingDocumentExtractTaskHandler.TaskIdValue,
+                CorrelationId = correlationId,
+                DocId = docId,
+                ModelProfileOverride = modelProfile,
+                DryRun = false,
+                Parameters = parameters
+            },
+            cancellationToken);
+
+        if (!string.IsNullOrWhiteSpace(executionResult.OutputJson))
+        {
+            var deserialized = JsonSerializer.Deserialize<ExtractDocumentApiResponse>(
+                executionResult.OutputJson,
+                CamelCaseJsonOptions);
+            if (deserialized != null)
+            {
+                return deserialized;
+            }
+        }
+
+        return new ExtractDocumentApiResponse
+        {
+            DocId = docId,
+            Status = executionResult.Success ? "EXTRACTED" : "PROCESSING_FAILED",
+            ModelName = executionResult.ResolvedModelName,
+            ModelProfileId = executionResult.ModelProfileId,
+            InferenceMode = executionResult.InferenceMode,
+            DurationMs = executionResult.DurationMs,
+            ErrorCode = executionResult.ErrorCode,
+            ErrorMessage = executionResult.ErrorMessage
+        };
+    }
+
     private static string GetContentType(string filename)
     {
         var ext = Path.GetExtension(filename).ToLowerInvariant();
         return ext switch
         {
             ".pdf" => "application/pdf",
+            ".docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             ".eml" => "message/rfc822",
+            ".msg" => "application/vnd.ms-outlook",
             ".png" => "image/png",
             ".jpg" or ".jpeg" => "image/jpeg",
             ".json" => "application/json",

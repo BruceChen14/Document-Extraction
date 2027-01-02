@@ -1,0 +1,461 @@
+{
+  "registryVersion": "1.0",
+  "profiles": [
+    {
+      "profileId": "extract-default-prompt",
+      "provider": "Ollama",
+      "modelName": "llama3.1:latest",
+      "modelVersion": "base-8b-q4km",
+      "inferenceMode": "prompt",
+      "promptMode": "full",
+      "promptVersion": "SI_V1_PROMPT_1",
+      "useFewShot": true,
+      "canonicalSampleLimit": 3,
+      "useJsonSchemaFormat": true,
+      "temperature": 0.0,
+      "contextWindow": 8192,
+      "maxOutputTokens": 4096,
+      "applicableTasks": [
+        "shipping.document.extract"
+      ],
+      "applicableSchemas": [
+        "*"
+      ],
+      "status": "ACTIVE",
+      "notes": "Default fallback prompt-driven profile for shipping document extraction"
+    },
+    {
+      "profileId": "si-v1-prompt-llama31",
+      "provider": "Ollama",
+      "modelName": "llama3.1:latest",
+      "modelVersion": "base-8b-q4km",
+      "inferenceMode": "prompt",
+      "promptMode": "full",
+      "promptVersion": "SI_V1_PROMPT_1",
+      "useFewShot": true,
+      "canonicalSampleLimit": 3,
+      "useJsonSchemaFormat": true,
+      "temperature": 0.0,
+      "contextWindow": 8192,
+      "maxOutputTokens": 4096,
+      "applicableTasks": [
+        "shipping.document.extract"
+      ],
+      "applicableSchemas": [
+        "SI_V1"
+      ],
+      "status": "ACTIVE",
+      "notes": "V1 baseline prompt-driven profile (llama3.1 8B, 3-shot)"
+    },
+    {
+      "profileId": "oog-v1-prompt-llama31",
+      "provider": "Ollama",
+      "modelName": "llama3.1:latest",
+      "modelVersion": "base-8b-q4km",
+      "inferenceMode": "prompt",
+      "promptMode": "full",
+      "promptVersion": "OOG_V1_PROMPT_1",
+      "useFewShot": true,
+      "canonicalSampleLimit": 2,
+      "useJsonSchemaFormat": true,
+      "temperature": 0.0,
+      "contextWindow": 8192,
+      "maxOutputTokens": 4096,
+      "applicableTasks": [
+        "shipping.document.extract"
+      ],
+      "applicableSchemas": [
+        "OOG_V1"
+      ],
+      "status": "ACTIVE",
+      "notes": "Isolated prompt-driven profile for OOG_V1"
+    },
+    {
+      "profileId": "dg-booking-v1-prompt-llama31",
+      "provider": "Ollama",
+      "modelName": "llama3.1:latest",
+      "modelVersion": "base-8b-q4km",
+      "inferenceMode": "prompt",
+      "promptMode": "full",
+      "promptVersion": "DG_BOOKING_V1_PROMPT_1",
+      "useFewShot": true,
+      "canonicalSampleLimit": 2,
+      "useJsonSchemaFormat": true,
+      "temperature": 0.0,
+      "contextWindow": 8192,
+      "maxOutputTokens": 4096,
+      "applicableTasks": [
+        "shipping.document.extract"
+      ],
+      "applicableSchemas": [
+        "DG_BOOKING_V1"
+      ],
+      "status": "ACTIVE",
+      "notes": "Isolated prompt-driven profile for DG_BOOKING_V1"
+    },
+    {
+      "profileId": "dg-request-v1-prompt-llama31",
+      "provider": "Ollama",
+      "modelName": "llama3.1:latest",
+      "modelVersion": "base-8b-q4km",
+      "inferenceMode": "prompt",
+      "promptMode": "full",
+      "promptVersion": "DG_REQUEST_V1_PROMPT_2",
+      "useFewShot": true,
+      "canonicalSampleLimit": 1,
+      "useJsonSchemaFormat": true,
+      "temperature": 0.0,
+      "contextWindow": 10240,
+      "maxOutputTokens": 6144,
+      "applicableTasks": [
+        "shipping.document.extract"
+      ],
+      "applicableSchemas": [
+        "DG_REQUEST_V1"
+      ],
+      "status": "ACTIVE",
+      "notes": "Isolated 1-shot prompt baseline for official DG_REQUEST_V1 (email body only)"
+    },
+    {
+      "profileId": "dg-request-v1-prompt-qwen25coder",
+      "provider": "Ollama",
+      "modelName": "qwen2.5-coder:7b",
+      "modelVersion": "base-7b-q4km",
+      "inferenceMode": "prompt",
+      "promptMode": "full",
+      "promptVersion": "DG_REQUEST_V1_PROMPT_2",
+      "useFewShot": true,
+      "canonicalSampleLimit": 1,
+      "useJsonSchemaFormat": true,
+      "temperature": 0.0,
+      "contextWindow": 12288,
+      "maxOutputTokens": 6144,
+      "applicableTasks": [
+        "shipping.document.extract"
+      ],
+      "applicableSchemas": [
+        "DG_REQUEST_V1"
+      ],
+      "status": "ACTIVE",
+      "notes": "1-shot qwen2.5-coder:7b baseline for DG_REQUEST_V1 (fits 100% GPU on 8GB VRAM)"
+    },
+    {
+      "profileId": "dg-request-v1-lora-qwen3b",
+      "provider": "Ollama",
+      "modelName": "dg-request-qwen25-3b:v1",
+      "modelVersion": "qlora-qwen25-3b-rtx5060-v1",
+      "inferenceMode": "finetuned",
+      "promptMode": "minimal",
+      "promptVersion": "MINIMAL_TASK_HEADER_V1",
+      "useFewShot": false,
+      "canonicalSampleLimit": 0,
+      "useJsonSchemaFormat": true,
+      "temperature": 0.0,
+      "contextWindow": 6144,
+      "maxOutputTokens": 4096,
+      "applicableTasks": [
+        "shipping.document.extract"
+      ],
+      "applicableSchemas": [
+        "DG_REQUEST_V1"
+      ],
+      "status": "CANDIDATE",
+      "notes": "RTX 5060 8GB QLoRA specialized model candidate for DG_REQUEST_V1 (minimal header, zero-shot)"
+    },
+    {
+      "profileId": "dg-request-v1-lora-phi4mini-v2",
+      "provider": "Ollama",
+      "baseUrl": "http://127.0.0.1:11435",
+      "modelName": "dg-request-phi4-mini:v2",
+      "modelVersion": "qlora-phi4-mini-3.8b-rtx5060-v2",
+      "inferenceMode": "finetuned",
+      "promptMode": "minimal",
+      "promptVersion": "MINIMAL_TASK_HEADER_V1",
+      "useFewShot": false,
+      "canonicalSampleLimit": 0,
+      "useJsonSchemaFormat": false,
+      "useJsonFormat": false,
+      "temperature": 0.0,
+      "contextWindow": 6144,
+      "maxOutputTokens": 4096,
+      "applicableTasks": [
+        "shipping.document.extract"
+      ],
+      "applicableSchemas": [
+        "DG_REQUEST_V1"
+      ],
+      "status": "CANDIDATE",
+      "notes": "Round 2 non-China QLoRA candidate: Microsoft Phi-4-mini-instruct 3.8B via local PyTorch HF server (:11435)"
+    },
+    {
+      "profileId": "dg-request-v1-lora-qwen3b-v2",
+      "provider": "Ollama",
+      "modelName": "dg-request-qwen25-3b:v2",
+      "modelVersion": "qlora-qwen25-3b-rtx5060-v2",
+      "inferenceMode": "finetuned",
+      "promptMode": "minimal",
+      "promptVersion": "MINIMAL_TASK_HEADER_V1",
+      "useFewShot": false,
+      "canonicalSampleLimit": 0,
+      "useJsonSchemaFormat": false,
+      "useJsonFormat": false,
+      "temperature": 0.0,
+      "contextWindow": 6144,
+      "maxOutputTokens": 4096,
+      "applicableTasks": [
+        "shipping.document.extract"
+      ],
+      "applicableSchemas": [
+        "DG_REQUEST_V1"
+      ],
+      "status": "CANDIDATE",
+      "notes": "Round 2 QLoRA candidate: Qwen2.5-3B-Instruct via Ollama (format=null fast decoding)"
+    },
+    {
+      "profileId": "dg-request-v1-lora-qwen3b-v3",
+      "provider": "Ollama",
+      "modelName": "dg-request-qwen25-3b:v3",
+      "modelVersion": "qlora-qwen25-3b-rtx5060-v3-sparse",
+      "inferenceMode": "finetuned",
+      "promptMode": "minimal",
+      "promptVersion": "MINIMAL_TASK_HEADER_V1",
+      "outputFormat": "sparse",
+      "useFewShot": false,
+      "canonicalSampleLimit": 0,
+      "useJsonSchemaFormat": false,
+      "useJsonFormat": false,
+      "temperature": 0.0,
+      "contextWindow": 6144,
+      "maxOutputTokens": 4096,
+      "applicableTasks": [
+        "shipping.document.extract"
+      ],
+      "applicableSchemas": [
+        "DG_REQUEST_V1"
+      ],
+      "status": "CANDIDATE",
+      "notes": "Round 3 QLoRA candidate: Qwen2.5-3B-Instruct (3 templates, 72 deduplicated golden cases, Sparse JSON, format=null)"
+    },
+    {
+      "profileId": "dg-request-v1-lora-phi4mini-v3",
+      "provider": "Ollama",
+      "baseUrl": "http://127.0.0.1:11435",
+      "modelName": "dg-request-phi4-mini:v3",
+      "modelVersion": "qlora-phi4-mini-3.8b-rtx5060-v3-sparse",
+      "inferenceMode": "finetuned",
+      "promptMode": "minimal",
+      "promptVersion": "MINIMAL_TASK_HEADER_V1",
+      "outputFormat": "sparse",
+      "useFewShot": false,
+      "canonicalSampleLimit": 0,
+      "useJsonSchemaFormat": false,
+      "useJsonFormat": false,
+      "temperature": 0.0,
+      "contextWindow": 6144,
+      "maxOutputTokens": 4096,
+      "applicableTasks": [
+        "shipping.document.extract"
+      ],
+      "applicableSchemas": [
+        "DG_REQUEST_V1"
+      ],
+      "status": "CANDIDATE",
+      "notes": "Round 3 non-China MIT QLoRA baseline: Microsoft Phi-4-mini-instruct 3.8B via local PyTorch HF server (:11435, Sparse JSON)"
+    },
+    {
+      "profileId": "dg-request-v1-lora-phi4mini-v3-q8",
+      "provider": "Ollama",
+      "modelName": "dg-request-phi4-mini:v3-q8",
+      "modelVersion": "qlora-phi4-mini-3.8b-rtx5060-v3-sparse-nf4merge-gguf-q8_0",
+      "inferenceMode": "finetuned",
+      "promptMode": "minimal",
+      "promptVersion": "MINIMAL_TASK_HEADER_V1",
+      "outputFormat": "sparse",
+      "useFewShot": false,
+      "canonicalSampleLimit": 0,
+      "useJsonSchemaFormat": false,
+      "useJsonFormat": false,
+      "temperature": 0.0,
+      "contextWindow": 4096,
+      "maxOutputTokens": 3072,
+      "applicableTasks": [
+        "shipping.document.extract"
+      ],
+      "applicableSchemas": [
+        "DG_REQUEST_V1"
+      ],
+      "status": "ACTIVE",
+      "notes": "Accelerated Phi-4-mini v3 (MIT): QLoRA --dequantize-nf4 BF16 merge -> official llama.cpp Q8_0 GGUF -> native Ollama (:11434, 4.7GB VRAM). 10/10 completion, 91.6% Leaf F1, 17.2s avg latency (8.2x faster than PyTorch baseline). Must keep contextWindow<=4096 so llama.cpp uses Phi-4-mini LongRoPE short_factor."
+    },
+    {
+      "profileId": "dg-request-v1-lora-phi4mini-v4-q8",
+      "provider": "Ollama",
+      "modelName": "dg-request-phi4-mini:v4-q8",
+      "modelVersion": "qlora-phi4-mini-3.8b-rtx5060-v4-rpa-sparse-nf4merge-gguf-q8_0",
+      "inferenceMode": "finetuned",
+      "promptMode": "minimal",
+      "promptVersion": "MINIMAL_TASK_HEADER_V1",
+      "outputFormat": "sparse",
+      "useFewShot": false,
+      "canonicalSampleLimit": 0,
+      "useJsonSchemaFormat": false,
+      "useJsonFormat": false,
+      "temperature": 0.0,
+      "contextWindow": 4096,
+      "maxOutputTokens": 3072,
+      "applicableTasks": [
+        "shipping.document.extract"
+      ],
+      "applicableSchemas": [
+        "DG_REQUEST_V1"
+      ],
+      "status": "ACTIVE",
+      "notes": "Round 4 RPA-aligned Phi-4-mini v4 (MIT): clean RPA_FLAG_A dataset (90 train / 21 val, cutoff_len=4950, best eval_loss=0.00732 at Epoch 3) -> --dequantize-nf4 BF16 merge -> llama.cpp Q8_0 GGUF -> native Ollama (:11434, num_ctx=4096 for LongRoPE short_factor parity)."
+    },
+    {
+      "profileId": "dg-request-v1-lora-phi4mini-v5-q8",
+      "provider": "Ollama",
+      "modelName": "dg-request-phi4-mini:v5-q8",
+      "modelVersion": "qlora-phi4-mini-3.8b-rtx5060-v5-rpa-sparseref-nf4merge-gguf-q8_0",
+      "inferenceMode": "finetuned",
+      "promptMode": "minimal",
+      "promptVersion": "MINIMAL_TASK_HEADER_V1",
+      "outputFormat": "sparse_ref",
+      "useFewShot": false,
+      "canonicalSampleLimit": 0,
+      "useJsonSchemaFormat": false,
+      "useJsonFormat": false,
+      "temperature": 0.0,
+      "contextWindow": 4096,
+      "maxOutputTokens": 2560,
+      "applicableTasks": [
+        "shipping.document.extract"
+      ],
+      "applicableSchemas": [
+        "DG_REQUEST_V1"
+      ],
+      "status": "ACTIVE",
+      "notes": "Round 5 Compact Sparse-Ref Phi-4-mini v5 (MIT): omits redundant evidence quote (-50% output tokens, auto-hydrated by C# via blockId) + multi-goods oversampling (32% 2-5 goods, 100% <=4096 tokens) -> --dequantize-nf4 BF16 merge -> llama.cpp Q8_0 GGUF -> native Ollama (:11434, num_ctx=4096)."
+    },
+    {
+      "profileId": "dg-request-v1-lora-phi4mini-v6-q8",
+      "provider": "Ollama",
+      "modelName": "dg-request-phi4-mini:v6-q8",
+      "modelVersion": "qlora-phi4-mini-3.8b-rtx5060-v6-multitemplate-sparseref-nf4merge-gguf-q8_0",
+      "inferenceMode": "finetuned",
+      "promptMode": "minimal",
+      "promptVersion": "MINIMAL_TASK_HEADER_V1",
+      "outputFormat": "sparse_ref",
+      "useFewShot": false,
+      "canonicalSampleLimit": 0,
+      "useJsonSchemaFormat": false,
+      "useJsonFormat": false,
+      "temperature": 0.0,
+      "contextWindow": 4096,
+      "maxOutputTokens": 2560,
+      "applicableTasks": [
+        "shipping.document.extract"
+      ],
+      "applicableSchemas": [
+        "DG_REQUEST_V1"
+      ],
+      "status": "ACTIVE",
+      "notes": "Round 6 Multi-Template Balanced Phi-4-mini v6 (MIT): 6 balanced templates (OOCL/COSCO, KMTC, IAL, SITC w/ multi-goods, TSL_A downsampled, TSL_B), 0x oversampling, SEGGROUP support, ZIM locked unseen -> --dequantize-nf4 BF16 merge -> llama.cpp Q8_0 GGUF -> native Ollama (:11434, num_ctx=4096)."
+    },
+    {
+      "profileId": "si-v1-prompt-qwen25coder",
+      "provider": "Ollama",
+      "modelName": "qwen2.5-coder:7b",
+      "modelVersion": "base-7b-q4km",
+      "inferenceMode": "prompt",
+      "promptMode": "full",
+      "promptVersion": "SI_V1_PROMPT_1",
+      "useFewShot": true,
+      "canonicalSampleLimit": 3,
+      "useJsonSchemaFormat": true,
+      "temperature": 0.0,
+      "contextWindow": 8192,
+      "maxOutputTokens": 4096,
+      "applicableTasks": [
+        "shipping.document.extract"
+      ],
+      "applicableSchemas": [
+        "SI_V1"
+      ],
+      "status": "ACTIVE",
+      "notes": "Prompt-driven baseline using qwen2.5-coder:7b (3-shot)"
+    },
+    {
+      "profileId": "si-v1-zeroshot-llama31",
+      "provider": "Ollama",
+      "modelName": "llama3.1:latest",
+      "modelVersion": "base-8b-q4km",
+      "inferenceMode": "prompt",
+      "promptMode": "zero_shot",
+      "promptVersion": "SI_V1_PROMPT_1",
+      "useFewShot": false,
+      "canonicalSampleLimit": 0,
+      "useJsonSchemaFormat": true,
+      "temperature": 0.0,
+      "contextWindow": 8192,
+      "maxOutputTokens": 4096,
+      "applicableTasks": [
+        "shipping.document.extract"
+      ],
+      "applicableSchemas": [
+        "SI_V1"
+      ],
+      "status": "ACTIVE",
+      "notes": "Zero-shot prompt baseline for benchmark ablation"
+    },
+    {
+      "profileId": "classify-default-prompt",
+      "provider": "Ollama",
+      "modelName": "llama3.1:latest",
+      "modelVersion": "base-8b-q4km",
+      "inferenceMode": "prompt",
+      "promptMode": "zero_shot",
+      "promptVersion": "CLASSIFY_V1",
+      "useFewShot": false,
+      "canonicalSampleLimit": 0,
+      "useJsonSchemaFormat": true,
+      "temperature": 0.0,
+      "contextWindow": 4096,
+      "maxOutputTokens": 512,
+      "applicableTasks": [
+        "shipping.document.classify"
+      ],
+      "applicableSchemas": [
+        "*"
+      ],
+      "status": "ACTIVE",
+      "notes": "Lightweight zero-shot profile for fallback single-case document classification"
+    },
+    {
+      "profileId": "shipping-doc-lora-v1",
+      "provider": "Ollama",
+      "modelName": "shipping-doc-extractor:v1",
+      "modelVersion": "qlora-qwen25-7b-v1",
+      "inferenceMode": "finetuned",
+      "promptMode": "minimal",
+      "promptVersion": "MINIMAL_TASK_HEADER_V1",
+      "useFewShot": false,
+      "canonicalSampleLimit": 0,
+      "useJsonSchemaFormat": true,
+      "temperature": 0.0,
+      "contextWindow": 8192,
+      "maxOutputTokens": 4096,
+      "applicableTasks": [
+        "shipping.document.extract",
+        "shipping.document.classify"
+      ],
+      "applicableSchemas": [
+        "SI_V1",
+        "OOG_V1",
+        "DG_BOOKING_V1"
+      ],
+      "status": "CANDIDATE",
+      "notes": "Placeholder profile for future QLoRA specialized model (minimal header, zero-shot)"
+    }
+  ]
+}

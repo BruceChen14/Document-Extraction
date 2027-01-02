@@ -14,13 +14,82 @@ export interface ExtractionField {
   evidence: EvidenceItem[];
 }
 
+export interface ChildGroupDraft {
+  status: ExtractionFieldStatus;
+  items: Record<string, ExtractionField>[];
+  evidence: EvidenceItem[];
+}
+
+export interface GenericDraftExtraction {
+  schema: string;
+  schemaVersion: string;
+  [key: string]: any;
+}
+
+export interface SchemaFieldSpec {
+  key: string;
+  label: string;
+  description?: string | null;
+  dataType: string;
+  required: boolean;
+  regex?: string | null;
+  allowedValues?: string[] | null;
+  column?: string | null;
+  rawColumn?: string | null;
+}
+
+export interface SchemaChildGroupSpec {
+  key: string;
+  label: string;
+  targetTable?: string | null;
+  foreignKeyColumn?: string | null;
+  parentKeySource?: string | null;
+  lineNoColumn?: string | null;
+  required: boolean;
+  fields: SchemaFieldSpec[];
+}
+
+export interface SchemaHeaderSpec {
+  targetTable?: string | null;
+  fields: SchemaFieldSpec[];
+}
+
+export interface DocumentSchemaSpec {
+  targetSchema: string;
+  schemaVersion: string;
+  displayName: string;
+  description?: string | null;
+  maturity: string;
+  enabled: boolean;
+  header: SchemaHeaderSpec;
+  childGroups: SchemaChildGroupSpec[];
+}
+
+export interface SchemaSummaryItem {
+  targetSchema: string;
+  schemaVersion: string;
+  displayName: string;
+  description?: string | null;
+  maturity: string;
+  enabled: boolean;
+  headerTargetTable?: string | null;
+  headerFieldCount: number;
+  childGroupCount: number;
+}
+
+export interface SchemaListResponse {
+  registryVersion: string;
+  schemas: SchemaSummaryItem[];
+  loadErrors?: { targetSchema: string; packDirectory: string; errorMessage: string }[];
+}
+
 export interface ContainerDraftItem {
   containerNo: ExtractionField;
   isoType: ExtractionField;
   grossWeight: ExtractionField;
 }
 
-export interface SiV1DraftExtraction {
+export interface SiV1DraftExtraction extends GenericDraftExtraction {
   schema: string;
   schemaVersion: string;
   bookingNo: ExtractionField;
@@ -208,8 +277,8 @@ export interface ReviewDetailResponse {
   promptVersion?: string | null;
   receivedAt: string;
   representation?: DocumentRepresentation | null;
-  draftExtraction?: SiV1DraftExtraction | null;
-  workingExtraction?: SiV1DraftExtraction | null;
+  draftExtraction?: GenericDraftExtraction | null;
+  workingExtraction?: GenericDraftExtraction | null;
   normalizedPreview?: any;
   finalExtraction?: any;
   validationIssues: ValidationIssue[];
@@ -344,4 +413,211 @@ export interface AutoApprovalAuditSampleResponse {
   auditedCount: number;
   pendingAuditCount: number;
   candidates: AutoApprovalAuditCandidate[];
+}
+
+// ---- Model Registry & Table-Driven Extraction Results Viewer ----
+export interface ModelProfileDto {
+  profileId: string;
+  provider: string;
+  baseUrl?: string | null;
+  modelName: string;
+  modelVersion?: string | null;
+  inferenceMode: string;
+  promptMode: string;
+  promptVersion?: string | null;
+  outputFormat?: string | null;
+  useFewShot: boolean;
+  canonicalSampleLimit: number;
+  applicableTasks: string[];
+  applicableSchemas: string[];
+  status: string;
+  notes?: string | null;
+}
+
+export interface ModelListResponse {
+  registryVersion: string;
+  profiles: ModelProfileDto[];
+}
+
+export interface ModelRunSummary {
+  modelProfileId: string;
+  modelName?: string | null;
+  inferenceMode?: string | null;
+  durationMs: number;
+  promptTokens?: number | null;
+  completionTokens?: number | null;
+  leafNormF1?: number | null;
+  blockingErrorCount: number;
+  warningCount: number;
+  success: boolean;
+  errorCode?: string | null;
+  sourceTag?: string | null;
+  createdAt: string;
+}
+
+export interface ModelRunTableResult extends ModelRunSummary {
+  tables: TableResultSection[];
+}
+
+export interface ExtractionResultSummary {
+  docId: string;
+  originalFilename?: string | null;
+  sourceType: string;
+  targetSchema: string;
+  schemaVersion: string;
+  status: string;
+  ingestionSource?: 'LLM_PRIMARY' | 'GT_IMPORT' | string;
+  modelName?: string | null;
+  modelProfileId?: string | null;
+  inferenceMode?: string | null;
+  promptVersion?: string | null;
+  templateGroup?: string | null;
+  receivedAt: string;
+  extractedAt?: string | null;
+  dispatchedAt?: string | null;
+  hasDraft: boolean;
+  hasFinal: boolean;
+  hasProjectedTables: boolean;
+  projectedHeaderTable?: string | null;
+  projectedHeaderPk?: string | null;
+  blockingErrorCount: number;
+  warningCount: number;
+  headerPreview: Record<string, string | null>;
+  childCounts: Record<string, number>;
+  modelRuns?: ModelRunSummary[];
+}
+
+export interface ExtractionResultListResponse {
+  total: number;
+  page: number;
+  pageSize: number;
+  availableTemplateGroups?: string[];
+  availableModelProfiles?: string[];
+  availableSourceTags?: string[];
+  items: ExtractionResultSummary[];
+}
+
+export interface TableColumnDef {
+  columnName: string;
+  sqlType: string;
+  nullable: boolean;
+  fieldKey?: string | null;
+  label: string;
+  description?: string | null;
+  dataType: string;
+  required: boolean;
+  isPrimaryKey: boolean;
+  isForeignKey: boolean;
+  isSequence: boolean;
+  isConstant: boolean;
+  isMapped: boolean;
+  isRawColumn: boolean;
+  requiresInternalMapping?: boolean;
+  internalMappingNote?: string | null;
+  constantTemplate?: string | null;
+  allowedValues?: string[] | null;
+}
+
+export interface TableCellEvidence {
+  blockId?: string | null;
+  quote?: string | null;
+  page?: number | null;
+  bbox?: number[] | null;
+}
+
+export interface TableCell {
+  columnName: string;
+  fieldKey?: string | null;
+  fieldPath?: string | null;
+  value?: string | null;
+  normalizedValue?: string | null;
+  status: 'PRESENT' | 'NOT_FOUND' | 'UNREADABLE' | 'AMBIGUOUS' | 'SYSTEM' | 'UNMAPPED';
+  origin: 'MODEL' | 'MANUAL' | 'SYSTEM';
+  changedFromModel: boolean;
+  modelValue?: string | null;
+  evidence: TableCellEvidence[];
+  issues: ValidationIssue[];
+}
+
+export interface TableRow {
+  rowIndex: number;
+  cells: Record<string, TableCell>;
+}
+
+export interface TableResultSection {
+  tableName: string;
+  role: 'HEADER' | 'CHILD';
+  groupKey: string;
+  displayLabel: string;
+  primaryKeyColumn?: string | null;
+  foreignKeyColumn?: string | null;
+  lineNoColumn?: string | null;
+  required: boolean;
+  columns: TableColumnDef[];
+  modelRows: TableRow[];
+  finalRows: TableRow[];
+  projectedDbRows: Record<string, any>[];
+}
+
+export interface TaskExecutionBrief {
+  executionId: string;
+  taskId: string;
+  modelProfileId?: string | null;
+  modelName?: string | null;
+  inferenceMode?: string | null;
+  isDryRun: boolean;
+  status: string;
+  durationMs: number;
+  promptTokens?: number | null;
+  completionTokens?: number | null;
+  errorCode?: string | null;
+  createdAt: string;
+}
+
+export interface TableDrivenExtractionResult {
+  docId: string;
+  originalFilename?: string | null;
+  sourceType: string;
+  targetSchema: string;
+  schemaVersion: string;
+  schemaDisplayName: string;
+  schemaDescription?: string | null;
+  status: string;
+  modelName?: string | null;
+  modelProfileId?: string | null;
+  inferenceMode?: string | null;
+  promptVersion?: string | null;
+  templateGroup?: string | null;
+  receivedAt: string;
+  extractedAt?: string | null;
+  dispatchedAt?: string | null;
+  hasDraft: boolean;
+  hasFinal: boolean;
+  hasProjectedTables: boolean;
+  headerTargetTable?: string | null;
+  projectedHeaderPk?: string | null;
+  validationIssues: ValidationIssue[];
+  tables: TableResultSection[];
+  modelRuns?: ModelRunTableResult[];
+  taskExecutions: TaskExecutionBrief[];
+  representation?: DocumentRepresentation | null;
+}
+
+export interface DryRunTableExtractionResponse {
+  docId: string;
+  targetSchema: string;
+  schemaVersion: string;
+  success: boolean;
+  modelProfileId?: string | null;
+  modelName?: string | null;
+  inferenceMode?: string | null;
+  durationMs: number;
+  promptTokens?: number | null;
+  completionTokens?: number | null;
+  blockingErrorCount: number;
+  warningCount: number;
+  errorCode?: string | null;
+  errorMessage?: string | null;
+  validationIssues: ValidationIssue[];
+  tables: TableResultSection[];
 }

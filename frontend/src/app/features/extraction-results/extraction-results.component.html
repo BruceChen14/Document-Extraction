@@ -1,0 +1,1066 @@
+<div class="results-page">
+  <!-- Top Filter Bar -->
+  <div class="card filter-toolbar">
+    <div class="toolbar-top-row">
+      <div class="toolbar-title">
+        <h2>Model Extraction Results</h2>
+        <span class="subtitle">Table-column view · 多版型信件來源篩選與多模型版本對比</span>
+      </div>
+
+      <div class="filter-controls">
+        <select [ngModel]="selectedSchema()" (ngModelChange)="selectedSchema.set($event); loadList(false)" aria-label="Filter by schema">
+          <option value="">All Schemas</option>
+          @for (s of schemas(); track s.targetSchema) {
+            <option [value]="s.targetSchema">{{ s.targetSchema }} ({{ s.displayName }})</option>
+          }
+        </select>
+
+        <select [ngModel]="selectedTemplate()" (ngModelChange)="selectedTemplate.set($event); selectedDocId.set(null); loadList(true)" aria-label="Filter by template">
+          <option value="">全部版型 (Templates)</option>
+          @for (tpl of availableTemplates(); track tpl) {
+            <option [value]="tpl">{{ shortTemplateLabel(tpl) }} ({{ tpl }})</option>
+          }
+        </select>
+
+        <select [ngModel]="selectedIngestionSource()" (ngModelChange)="selectedIngestionSource.set($event); selectedDocId.set(null); loadList(true)" aria-label="Filter by ingestion source">
+          <option value="">全部入庫來源</option>
+          <option value="LLM_PRIMARY">🤖 透過 LLM 主流程進入</option>
+          <option value="GT_IMPORT">📋 GT / 範本批次匯入</option>
+          <option value="HAS_PK_RUNS">⚖ 已有模型 PK 紀錄</option>
+        </select>
+
+        <select [ngModel]="selectedGoodsMode()" (ngModelChange)="selectedGoodsMode.set($event); selectedDocId.set(null); loadList(true)" aria-label="Filter by goods count">
+          <option value="">單/多貨品</option>
+          <option value="SINGLE">單貨品 (1 good)</option>
+          <option value="MULTI">多貨品 (2+ goods)</option>
+        </select>
+
+        @if (availableSourceTags().length > 0) {
+          <select [ngModel]="selectedSourceTag()" (ngModelChange)="selectedSourceTag.set($event); selectedDocId.set(null); loadList(true)" aria-label="Filter by benchmark batch">
+            <option value="">全部考卷/批次</option>
+            @for (tag of availableSourceTags(); track tag) {
+              <option [value]="tag">{{ tag }}</option>
+            }
+          </select>
+        }
+
+        <select [ngModel]="selectedStatus()" (ngModelChange)="selectedStatus.set($event); loadList(false)" aria-label="Filter by status">
+          @for (st of statusOptions; track st) {
+            <option [value]="st">{{ st || 'All Statuses' }}</option>
+          }
+        </select>
+
+        <input
+          type="text"
+          class="search-input"
+          placeholder="Search Doc ID, Filename, Booking Ref..."
+          [ngModel]="searchQuery()"
+          (ngModelChange)="searchQuery.set($event)"
+          (keyup.enter)="loadList(false)"
+        />
+
+        <label class="toggle-check">
+          <input
+            type="checkbox"
+            [ngModel]="onlyWithResults()"
+            (ngModelChange)="onlyWithResults.set($event); loadList(false)"
+          />
+          Extracted Only
+        </label>
+
+        @if (hasActiveFilters()) {
+          <button type="button" class="btn btn-sm" (click)="clearAllFilters()">✕ 清除篩選</button>
+        }
+
+        <button type="button" class="btn btn-primary btn-sm" (click)="loadList(false)" [disabled]="listLoading()">
+          ↻ Refresh
+        </button>
+      </div>
+    </div>
+
+    <!-- Row 2: Model Version Presence Filter Chips (Intersection) -->
+    @if (availableModelProfiles().length > 0) {
+      <div class="model-filter-bar">
+        <span class="model-filter-label">篩選包含模型（可多選交集，例如同時勾 v5 + v6）：</span>
+        <div class="model-filter-chips">
+          @for (pid of availableModelProfiles(); track pid) {
+            <button
+              type="button"
+              class="model-filter-chip"
+              [class.active]="selectedRequiredModels().includes(pid)"
+              (click)="toggleRequiredModelFilter(pid)"
+              [title]="pid"
+            >
+              @if (selectedRequiredModels().includes(pid)) { ✓ } {{ shortModelLabel(pid) }}
+            </button>
+          }
+        </div>
+        <button
+          type="button"
+          class="btn btn-sm pk-filter-btn"
+          [class.active]="onlyMultiModel()"
+          (click)="toggleMultiModelFilter()"
+          title="僅顯示有多模型 PK 紀錄的信件"
+        >
+          ⚖ Multi-Model PK
+        </button>
+      </div>
+    }
+  </div>
+
+  <!-- Disconnected / Offline PC Backend Helper -->
+  @if (listError(); as err) {
+    <div class="card offline-banner">
+      <div class="offline-head">
+        <strong>⚠ Cannot Reach Local PC Backend</strong>
+        <span class="mono">{{ err }}</span>
+      </div>
+      <p class="offline-desc">
+        The frontend is hosted on GitHub Pages while the C# API &amp; LLM models remain on your PC.
+        Start the backend on your PC (<code>dotnet run --urls "http://127.0.0.1:5106"</code>), or paste your
+        <code>ngrok</code> / Cloudflare Tunnel HTTPS URL below:
+      </p>
+      <div class="offline-connect-row">
+        <input
+          type="text"
+          class="connect-input mono"
+          placeholder="http://127.0.0.1:5106 or https://xxxx.ngrok-free.app"
+          [ngModel]="quickBackendUrl()"
+          (ngModelChange)="quickBackendUrl.set($event)"
+          (keyup.enter)="reconnectFromBanner()"
+        />
+        <button type="button" class="btn btn-primary btn-sm" (click)="reconnectFromBanner()">
+          Connect &amp; Retry
+        </button>
+      </div>
+    </div>
+  }
+
+  <!-- Master-Detail Layout -->
+  <div class="master-detail" [class.with-source]="showSourcePane()">
+    <!-- LEFT SIDEBAR: Extracted Documents List -->
+    <aside class="card results-sidebar">
+      <div class="sidebar-header">
+        <strong>Documents ({{ totalCount() }})</strong>
+        @if (listLoading()) {
+          <span class="muted">Loading...</span>
+        }
+      </div>
+
+      <div class="sidebar-list">
+        @if (!listLoading() && results().length === 0) {
+          <div class="empty-box">No extracted documents match the current filters.</div>
+        }
+
+        @for (item of results(); track item.docId) {
+          <button
+            type="button"
+            class="doc-item"
+            [class.active]="selectedDocId() === item.docId"
+            (click)="selectDocument(item.docId)"
+          >
+            <div class="doc-item-top">
+              <span class="mono doc-id">{{ item.docId }}</span>
+              <span class="badge badge-status-{{ item.status }}">{{ item.status }}</span>
+            </div>
+
+            <div class="doc-filename" [title]="item.originalFilename || ''">
+              {{ item.originalFilename || '(Unnamed document)' }}
+            </div>
+
+            <div class="doc-meta-chips">
+              @if (item.modelProfileId || item.modelName) {
+                <span class="chip model-chip" [title]="'主流程模型: ' + (item.modelName || '') + ' / Profile: ' + (item.modelProfileId || '')">
+                  🤖 主流程: {{ shortModelLabel(item.modelProfileId || item.modelName || '') }}
+                </span>
+              } @else {
+                <span class="chip import-chip" title="透過 GT / 範本批次匯入（尚未經過主流程 LLM 抽取）">
+                  📋 GT 基準匯入
+                </span>
+              }
+              @if (item.templateGroup) {
+                <span class="chip tpl-chip" [class.tpl-unseen]="item.templateGroup === 'ZIM_TEMPLATE'" [title]="item.templateGroup">
+                  {{ shortTemplateLabel(item.templateGroup) }}
+                </span>
+              }
+              @if ((item.childCounts['goods'] || 0) >= 2) {
+                <span class="chip multi-goods-chip">📦 {{ item.childCounts['goods'] }} goods</span>
+              }
+            </div>
+
+            @if ((item.modelRuns?.length ?? 0) > 0) {
+              <div class="pk-mini-row">
+                @for (mr of sortedRunPills(item); track mr.modelProfileId) {
+                  <span
+                    class="pk-mini-pill"
+                    [class.pk-fail]="!mr.success"
+                    [class.pk-best]="isBestRun(item, mr)"
+                    [title]="mr.modelProfileId + (mr.sourceTag ? ' [' + mr.sourceTag + ']' : '')"
+                  >
+                    {{ shortModelLabel(mr.modelProfileId) }}:
+                    <strong>{{ mr.success ? formatF1(mr.leafNormF1) : (mr.errorCode || 'ERR') }}</strong>
+                  </span>
+                }
+              </div>
+            }
+
+            @if (getPreviewEntries(item).length > 0) {
+              <div class="preview-kv">
+                @for (kv of getPreviewEntries(item); track kv.col) {
+                  <span class="kv-pill">
+                    <span class="mono kv-col">{{ kv.col }}:</span> {{ kv.val }}
+                  </span>
+                }
+              </div>
+            }
+
+            <div class="doc-item-footer">
+              <div class="source-flags">
+                <span class="dot-pill" [class.on]="item.hasDraft">Model</span>
+                <span class="dot-pill" [class.on]="item.hasFinal">Final</span>
+                <span class="dot-pill" [class.on]="item.hasProjectedTables">
+                  DB{{ item.projectedHeaderPk ? ' #' + item.projectedHeaderPk : '' }}
+                </span>
+              </div>
+              <div class="child-counts">
+                @for (cc of getChildCountEntries(item); track cc.key) {
+                  <span>{{ cc.key }}:{{ cc.count }}</span>
+                }
+              </div>
+            </div>
+          </button>
+        }
+      </div>
+    </aside>
+
+    <!-- CENTER WORKSPACE: Table-Column-Driven Results -->
+    <section class="results-main">
+      @if (detailLoading()) {
+        <div class="card empty-panel">Loading table-defined extraction results...</div>
+      } @else if (detailError(); as derr) {
+        <div class="card empty-panel err-text">⚠ {{ derr }}</div>
+      } @else if (detail(); as doc) {
+        <!-- Document & Model Summary Header -->
+        <div class="card doc-summary-card">
+          <div class="summary-top">
+            <div>
+              <div class="summary-title-row">
+                <strong class="mono">{{ doc.docId }}</strong>
+                <span class="badge badge-status-{{ doc.status }}">{{ doc.status }}</span>
+                <span class="chip schema-chip">{{ doc.targetSchema }} v{{ doc.schemaVersion }}</span>
+                @if (doc.headerTargetTable) {
+                  <span class="chip mono">
+                    Table: {{ doc.headerTargetTable }}{{ doc.projectedHeaderPk ? ' (PK=' + doc.projectedHeaderPk + ')' : '' }}
+                  </span>
+                }
+              </div>
+              <div class="summary-sub">
+                <span>File: <strong>{{ doc.originalFilename || '—' }}</strong></span>
+                @if (doc.templateGroup) {
+                  <span> · Template: <span class="mono">{{ doc.templateGroup }}</span></span>
+                }
+                @if (doc.extractedAt) {
+                  <span> · Extracted: <span class="mono">{{ doc.extractedAt | date:'yyyy-MM-dd HH:mm' }}</span></span>
+                }
+              </div>
+
+              <!-- Explicit Model Provenance Row (Always Visible) -->
+              <div class="model-provenance-row">
+                @if (doc.modelName || doc.modelProfileId) {
+                  <span class="prov-badge prov-model">
+                    🤖 擷取模型：<strong class="mono">{{ doc.modelName || '—' }}</strong>
+                  </span>
+                  @if (doc.modelProfileId) {
+                    <span class="chip mono">Profile: {{ doc.modelProfileId }}</span>
+                  }
+                  @if (doc.inferenceMode) {
+                    <span class="chip">Mode: {{ doc.inferenceMode }}</span>
+                  }
+                  @if (doc.promptVersion) {
+                    <span class="chip mono">Prompt: {{ doc.promptVersion }}</span>
+                  }
+                } @else {
+                  <span class="prov-badge prov-import">
+                    📋 資料來源：<strong>人工／範本批次匯入（GT 標註，此筆尚未透過 LLM 正式抽取）</strong>
+                  </span>
+                }
+                @if (dryRunTestedModels().length > 0) {
+                  <span class="prov-badge prov-dryrun">
+                    🧪 Dry-Run 曾評測模型：<span class="mono">{{ dryRunTestedModels().join(', ') }}</span>
+                  </span>
+                }
+              </div>
+            </div>
+
+            <div class="summary-actions">
+              <button type="button" class="btn btn-sm" (click)="exportCurrentCsv()">⬇ CSV</button>
+              <button type="button" class="btn btn-sm" (click)="copyTableJson()">📋 JSON</button>
+              <a class="btn btn-sm" [routerLink]="['/reviews', doc.docId]">Review Workspace</a>
+              <a class="btn btn-sm" [routerLink]="['/documents', doc.docId]">Details</a>
+            </div>
+          </div>
+
+          @if (copyToast(); as msg) {
+            <div class="toast-inline">{{ msg }}</div>
+          }
+
+          <!-- Live Model Dry-Run Strip -->
+          <div class="dryrun-bar">
+            <div class="dryrun-left">
+              <span class="dryrun-label">🧪 Live Model Trial (PC Backend):</span>
+              <select
+                class="dryrun-select"
+                [ngModel]="selectedDryRunProfile()"
+                (ngModelChange)="selectedDryRunProfile.set($event)"
+                [disabled]="dryRunning()"
+              >
+                @for (m of applicableModelsForDoc(); track m.profileId) {
+                  <option [value]="m.profileId">
+                    {{ m.profileId }} — {{ m.modelName }} [{{ m.inferenceMode }}]
+                  </option>
+                }
+              </select>
+              <button
+                type="button"
+                class="btn btn-primary btn-sm"
+                (click)="runLiveDryRun()"
+                [disabled]="dryRunning() || !selectedDryRunProfile()"
+              >
+                @if (dryRunning()) {
+                  ⏳ Running on PC...
+                } @else {
+                  ▶ Run Model (Dry-Run)
+                }
+              </button>
+            </div>
+            @if (dryRunResult(); as dr) {
+              <div class="dryrun-metrics mono">
+                {{ dr.modelProfileId }} · {{ (dr.durationMs / 1000).toFixed(1) }}s
+                @if (dr.promptTokens != null) { · {{ dr.promptTokens }}→{{ dr.completionTokens ?? 0 }} tok }
+                · {{ dr.blockingErrorCount }} err / {{ dr.warningCount }} warn
+              </div>
+            }
+          </div>
+
+          @if (dryRunError(); as dryErr) {
+            <div class="inline-alert">⚠ {{ dryErr }}</div>
+          }
+
+          <!-- Mode Tabs & Display Toggles -->
+          <div class="mode-toolbar">
+            <div class="mode-tabs">
+              @if (savedModelRuns().length > 0) {
+                <button
+                  type="button"
+                  class="mode-tab mode-tab-compare"
+                  [class.active]="viewMode() === 'compare'"
+                  (click)="viewMode.set('compare')"
+                >
+                  ⚖ Model Compare ({{ savedModelRuns().length }})
+                </button>
+              }
+              <button
+                type="button"
+                class="mode-tab"
+                [class.active]="viewMode() === 'model'"
+                (click)="viewMode.set('model')"
+              >
+                Model Draft
+                <span class="tab-dot" [class.ok]="doc.hasDraft"></span>
+              </button>
+              <button
+                type="button"
+                class="mode-tab"
+                [class.active]="viewMode() === 'final'"
+                (click)="viewMode.set('final')"
+              >
+                Verified / Final
+                @if (totalChangedCells() > 0) {
+                  <span class="diff-count">{{ totalChangedCells() }} diff</span>
+                }
+              </button>
+              <button
+                type="button"
+                class="mode-tab"
+                [class.active]="viewMode() === 'db'"
+                (click)="viewMode.set('db')"
+              >
+                Projected DB (SQLite)
+                <span class="tab-dot" [class.ok]="doc.hasProjectedTables"></span>
+              </button>
+              @if (dryRunResult()) {
+                <button
+                  type="button"
+                  class="mode-tab mode-tab-live"
+                  [class.active]="viewMode() === 'dryrun'"
+                  (click)="viewMode.set('dryrun')"
+                >
+                  ⚡ Live Dry-Run
+                </button>
+              }
+            </div>
+
+            <div class="display-toggles">
+              @if (viewMode() === 'compare') {
+                <label class="toggle-check">
+                  <input type="checkbox" [ngModel]="onlyCompareDiffs()" (ngModelChange)="onlyCompareDiffs.set($event)" />
+                  Diff Only
+                </label>
+              } @else {
+                <label class="toggle-check">
+                  <input type="checkbox" [ngModel]="showAllDdlColumns()" (ngModelChange)="showAllDdlColumns.set($event)" />
+                  All DDL Cols
+                </label>
+              }
+              <label class="toggle-check">
+                <input type="checkbox" [ngModel]="hideEmptyColumns()" (ngModelChange)="hideEmptyColumns.set($event)" />
+                Hide Empty
+              </label>
+              <label class="toggle-check">
+                <input type="checkbox" [ngModel]="showEvidence()" (ngModelChange)="showEvidence.set($event)" />
+                Evidence
+              </label>
+              @if (viewMode() !== 'compare') {
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  (click)="childLayout.set(childLayout() === 'grid' ? 'cards' : 'grid')"
+                >
+                  {{ childLayout() === 'grid' ? '☰ Card View' : '▦ Table Grid' }}
+                </button>
+              }
+              <button
+                type="button"
+                class="btn btn-sm"
+                [class.btn-primary]="showSourcePane()"
+                (click)="showSourcePane.set(!showSourcePane())"
+              >
+                {{ showSourcePane() ? 'Hide Source' : '📄 View Source' }}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- MODE: MULTI-MODEL SIDE-BY-SIDE COMPARISON -->
+        @if (viewMode() === 'compare' && savedModelRuns().length > 0) {
+          @let liveScores = compareScoresByProfile();
+          @let activeRuns = visibleCompareRuns();
+
+          <!-- Compare Model Picker & Baseline Delta Toolbar -->
+          <div class="card compare-picker-bar">
+            <div class="picker-row">
+              <span class="picker-label">選擇比對模型（顯示 {{ activeRuns.length }} / {{ savedModelRuns().length }}）：</span>
+              <div class="picker-chips">
+                @for (run of savedModelRuns(); track run.modelProfileId) {
+                  <button
+                    type="button"
+                    class="picker-chip"
+                    [class.active]="selectedCompareProfiles().includes(run.modelProfileId)"
+                    [class.is-baseline]="baselineCompareProfile() === run.modelProfileId"
+                    (click)="toggleCompareProfile(run.modelProfileId)"
+                    [title]="run.modelProfileId"
+                  >
+                    @if (selectedCompareProfiles().includes(run.modelProfileId)) { ✓ }
+                    {{ shortModelLabel(run.modelProfileId) }}
+                    @if (run.leafNormF1 != null) {
+                      <span class="picker-f1">{{ formatF1(run.leafNormF1) }}</span>
+                    }
+                  </button>
+                }
+              </div>
+              <div class="picker-quick-btns">
+                <button type="button" class="btn btn-sm" (click)="selectLatestCompareProfiles(2)">最新 2 版</button>
+                @if (savedModelRuns().length > 2) {
+                  <button type="button" class="btn btn-sm" (click)="selectLatestCompareProfiles(3)">最新 3 版</button>
+                }
+                <button type="button" class="btn btn-sm" (click)="selectLatestCompareProfiles(0)">全部顯示</button>
+              </div>
+            </div>
+
+            @if (activeRuns.length >= 2) {
+              <div class="picker-row picker-baseline-row">
+                <label class="picker-label">
+                  📌 進退步基準版本 (Baseline)：
+                  <select
+                    class="baseline-select"
+                    [ngModel]="baselineCompareProfile()"
+                    (ngModelChange)="setBaselineProfile($event)"
+                  >
+                    <option value="">不標記進退步</option>
+                    @for (run of activeRuns; track run.modelProfileId) {
+                      <option [value]="run.modelProfileId">{{ shortModelLabel(run.modelProfileId) }}</option>
+                    }
+                  </select>
+                </label>
+
+                @if (baselineCompareProfile()) {
+                  <label class="toggle-check">
+                    <input
+                      type="checkbox"
+                      [ngModel]="onlyBaselineDelta()"
+                      (ngModelChange)="onlyBaselineDelta.set($event)"
+                    />
+                    只看相對基準有進退步欄位（⬆ 救回 / ⬇ 退步）
+                  </label>
+                }
+              </div>
+            }
+          </div>
+
+          <div class="scoreboard-grid">
+            @for (run of activeRuns; track run.modelProfileId) {
+              @let sc = liveScores[run.modelProfileId];
+              <div class="card score-card" [class.score-fail]="!run.success" [class.score-baseline]="baselineCompareProfile() === run.modelProfileId">
+                <div class="score-head">
+                  <strong>
+                    {{ shortModelLabel(run.modelProfileId) }}
+                    @if (baselineCompareProfile() === run.modelProfileId) {
+                      <span class="baseline-tag">📌 基準</span>
+                    }
+                  </strong>
+                  <span class="badge" [class.badge-status-DISPATCHED]="run.success" [class.badge-status-PROCESSING_FAILED]="!run.success">
+                    @if (!run.success) {
+                      {{ run.errorCode || 'FAILED' }}
+                    } @else if (sc && sc.directRate != null) {
+                      純抽取 {{ formatF1(sc.directRate) }}
+                    } @else if (run.leafNormF1 != null) {
+                      F1 {{ formatF1(run.leafNormF1) }}
+                    } @else {
+                      OK
+                    }
+                  </span>
+                </div>
+                <div class="score-sub mono">{{ run.modelName || run.modelProfileId }}</div>
+                @if (run.success && sc && sc.allTotal > 0) {
+                  <div class="score-split mono">
+                    <span class="split-pill split-direct" title="排除「需 C# 轉換」欄位後的原文抽取命中率">
+                      原文抽取 {{ formatF1(sc.directRate) }} ({{ sc.directMatched }}/{{ sc.directTotal }})
+                    </span>
+                    <span class="split-pill split-all" title="包含「需 C# 轉換」欄位的全欄位命中率">
+                      含轉換 {{ formatF1(sc.allRate) }} ({{ sc.allMatched }}/{{ sc.allTotal }})
+                    </span>
+                  </div>
+                }
+                <div class="score-metrics mono">
+                  <span>⏱ {{ (run.durationMs / 1000).toFixed(1) }}s</span>
+                  @if (run.promptTokens != null) {
+                    <span>🔤 {{ run.promptTokens }}→{{ run.completionTokens ?? 0 }}</span>
+                  }
+                  <span>⚠ {{ run.blockingErrorCount }} err</span>
+                </div>
+              </div>
+            }
+          </div>
+
+          @for (sec of compareSections(); track sec.tableName) {
+            <div class="card table-section">
+              <div class="table-section-header">
+                <div class="tbl-title-group">
+                  <span class="role-badge" [class.role-header]="sec.role === 'HEADER'" [class.role-child]="sec.role === 'CHILD'">
+                    {{ sec.role }}
+                  </span>
+                  <strong class="mono tbl-name">{{ sec.tableName }}</strong>
+                  <span class="count-pill">{{ sec.rows.length }} field row(s)</span>
+                </div>
+                <div class="cmp-legend">
+                  <span class="lg-chip lg-ok">✅ Match GT</span>
+                  <span class="lg-chip lg-miss">❌ Diff / Missed</span>
+                  <span class="lg-chip lg-extra">🟡 Extra</span>
+                  @if (baselineCompareProfile()) {
+                    <span class="lg-chip lg-imp">⬆ 救回</span>
+                    <span class="lg-chip lg-reg">⬇ 退步</span>
+                  }
+                  <span class="lg-chip lg-map" title="此欄位進 RPA 表前需由 C# 執行代碼表對照或正規化轉換，照常計入總分並標註">🔄 需 C# 轉換</span>
+                </div>
+              </div>
+
+              @if (sec.rows.length === 0) {
+                <div class="empty-table-msg">
+                  {{ onlyBaselineDelta() ? '✓ 所選模型在此表與基準版本無進退步差異。' : (onlyCompareDiffs() ? '✓ All selected models match Ground Truth on every column in this table.' : 'No populated columns in this table.') }}
+                </div>
+              } @else {
+                <div class="grid-scroll">
+                  <table class="sql-grid cmp-table">
+                    <thead>
+                      <tr>
+                        @if (sec.role === 'CHILD') {
+                          <th class="sticky-idx">#</th>
+                        }
+                        <th>SQL Column</th>
+                        <th>Field Label</th>
+                        <th class="gt-col-head">Verified GT (基準答案)</th>
+                        @for (run of activeRuns; track run.modelProfileId) {
+                          <th class="model-col-head" [class.col-baseline]="baselineCompareProfile() === run.modelProfileId">
+                            <div>
+                              {{ shortModelLabel(run.modelProfileId) }}
+                              @if (baselineCompareProfile() === run.modelProfileId) {
+                                <span class="baseline-tag">📌</span>
+                              }
+                            </div>
+                            <div class="th-col-sub mono">
+                              {{ run.success ? (run.leafNormF1 != null ? formatF1(run.leafNormF1) + ' · ' : '') + (run.durationMs / 1000).toFixed(1) + 's' : (run.errorCode || 'FAILED') }}
+                            </div>
+                          </th>
+                        }
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (r of sec.rows; track r.rowIndex + ':' + r.columnName) {
+                        <tr [class.row-internal-map]="r.requiresInternalMapping">
+                          @if (sec.role === 'CHILD') {
+                            <td class="sticky-idx mono">{{ r.rowIndex }}</td>
+                          }
+                          <td class="mono col-name-cell">
+                            <strong>{{ r.columnName }}</strong>
+                            @if (r.required) { <span class="col-tag tag-req">*</span> }
+                            @if (r.requiresInternalMapping) {
+                              <span class="col-tag tag-cs-map" [title]="r.internalMappingNote || '此欄位需經由 C# 進行內部對照轉換'">🔄 C# 轉換</span>
+                            }
+                          </td>
+                          <td class="label-cell">
+                            <div>{{ r.label }}</div>
+                            @if (r.requiresInternalMapping && r.internalMappingNote) {
+                              <div class="map-note-sub">{{ r.internalMappingNote }}</div>
+                            }
+                          </td>
+                          <td class="gt-cell">
+                            @if (r.gtValue) {
+                              <span class="cell-value">{{ r.gtValue }}</span>
+                            } @else {
+                              <span class="empty-val">—</span>
+                            }
+                          </td>
+                          @for (run of activeRuns; track run.modelProfileId) {
+                            @let mc = r.cellsByProfile[run.modelProfileId];
+                            <td
+                              [class.cmp-match]="mc?.status === 'match'"
+                              [class.cmp-miss]="mc?.status === 'miss'"
+                              [class.cmp-extra]="mc?.status === 'extra'"
+                              [class.empty-val]="mc?.status === 'empty'"
+                              [class.cmp-improved]="mc?.deltaVsBaseline === 'improved'"
+                              [class.cmp-regressed]="mc?.deltaVsBaseline === 'regressed'"
+                            >
+                              <div class="cell-value">
+                                @if (mc?.status === 'match') { <span class="cmp-icon">✅</span> }
+                                @else if (mc?.status === 'miss') { <span class="cmp-icon">❌</span> }
+                                @else if (mc?.status === 'extra') { <span class="cmp-icon">🟡</span> }
+                                {{ mc?.value || '—' }}
+                                @if (mc?.deltaVsBaseline === 'improved') {
+                                  <span class="delta-badge delta-imp" title="相較基準版本成功救回">⬆ 救回</span>
+                                } @else if (mc?.deltaVsBaseline === 'regressed') {
+                                  <span class="delta-badge delta-reg" title="相較基準版本退步">⬇ 退步</span>
+                                }
+                              </div>
+                              @if (showEvidence() && (mc?.evidence?.length ?? 0) > 0) {
+                                <div class="grid-ev-row">
+                                  @for (ev of mc!.evidence; track $index) {
+                                    <button
+                                      type="button"
+                                      class="ev-mini"
+                                      (click)="focusCellEvidence(ev, $event)"
+                                      [title]="(ev.blockId || '') + ': ' + (ev.quote || '')"
+                                    >{{ ev.blockId || 'ev' }}</button>
+                                  }
+                                </div>
+                              }
+                            </td>
+                          }
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              }
+            </div>
+          }
+        } @else {
+        <!-- TABLE SECTIONS (Strictly rendered from DDL / spec.json Table Column Definitions) -->
+        @for (table of activeTables(); track table.tableName) {
+          @let visCols = getVisibleColumns(table);
+          @let rows = getRowsForTable(table);
+
+          <div class="card table-section">
+            <div class="table-section-header">
+              <div class="tbl-title-group">
+                <span class="role-badge" [class.role-header]="table.role === 'HEADER'" [class.role-child]="table.role === 'CHILD'">
+                  {{ table.role }}
+                </span>
+                <strong class="mono tbl-name">{{ table.tableName }}</strong>
+                <span class="tbl-label">{{ table.displayLabel }}</span>
+                <span class="count-pill">
+                  {{ viewMode() === 'db' ? table.projectedDbRows.length : rows.length }} row(s)
+                </span>
+                <span class="count-pill">
+                  {{ visCols.length }} / {{ table.columns.length }} cols
+                </span>
+              </div>
+
+              <button type="button" class="btn btn-sm" (click)="toggleDdlDrawer(table.tableName)">
+                {{ expandedDdlTables()[table.tableName] ? 'Hide DDL ▲' : 'DDL Columns ▾' }}
+              </button>
+            </div>
+
+            <!-- Collapsible DDL Column Dictionary -->
+            @if (expandedDdlTables()[table.tableName]) {
+              <div class="ddl-drawer">
+                <table class="ddl-table">
+                  <thead>
+                    <tr>
+                      <th>SQL Column</th>
+                      <th>SQL Type</th>
+                      <th>Keys / Role</th>
+                      <th>Spec Field Key</th>
+                      <th>Label</th>
+                      <th>Data Type</th>
+                      <th>Description</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (col of table.columns; track col.columnName) {
+                      <tr [class.unmapped-row]="!col.isMapped">
+                        <td class="mono"><strong>{{ col.columnName }}</strong></td>
+                        <td class="mono">{{ col.sqlType }}</td>
+                        <td>
+                          @if (col.isPrimaryKey) { <span class="col-tag tag-pk">PK</span> }
+                          @if (col.isForeignKey) { <span class="col-tag tag-fk">FK</span> }
+                          @if (col.isSequence) { <span class="col-tag tag-seq">SEQ</span> }
+                          @if (col.required) { <span class="col-tag tag-req">REQ</span> }
+                          @if (col.isConstant) { <span class="col-tag tag-const">CONST</span> }
+                          @if (!col.isMapped) { <span class="col-tag tag-unmapped">UNMAPPED</span> }
+                        </td>
+                        <td class="mono">{{ col.fieldKey || '—' }}</td>
+                        <td>{{ col.label }}</td>
+                        <td class="mono">{{ col.dataType }}</td>
+                        <td class="desc-col">{{ col.description || '—' }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+
+            <!-- MODE: PROJECTED DB (RAW SQLITE ROWS) -->
+            @if (viewMode() === 'db') {
+              @if (table.projectedDbRows.length === 0) {
+                <div class="empty-table-msg">
+                  No rows projected into <span class="mono">{{ table.tableName }}</span> yet (projected automatically after approval &amp; Outbox dispatch).
+                </div>
+              } @else {
+                <div class="grid-scroll">
+                  <table class="sql-grid">
+                    <thead>
+                      <tr>
+                        <th class="sticky-idx">#</th>
+                        @for (col of visCols; track col.columnName) {
+                          <th [title]="col.description || col.label">
+                            <div class="th-col-name mono">
+                              {{ col.columnName }}
+                              @if (col.isPrimaryKey) { <span class="col-tag tag-pk">PK</span> }
+                              @if (col.isForeignKey) { <span class="col-tag tag-fk">FK</span> }
+                            </div>
+                            <div class="th-col-sub">{{ col.label }} · {{ col.sqlType }}</div>
+                          </th>
+                        }
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (dbRow of table.projectedDbRows; track $index) {
+                        <tr>
+                          <td class="sticky-idx mono">{{ $index + 1 }}</td>
+                          @for (col of visCols; track col.columnName) {
+                            <td [class.empty-val]="getDbValue(dbRow, col.columnName) === '—'">
+                              <span class="cell-value">{{ getDbValue(dbRow, col.columnName) }}</span>
+                            </td>
+                          }
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              }
+            } @else {
+              <!-- MODE: MODEL DRAFT / VERIFIED FINAL / LIVE DRY-RUN -->
+              @if (rows.length === 0) {
+                <div class="empty-table-msg">
+                  No rows extracted for <span class="mono">{{ table.tableName }}</span> in {{ viewMode() }} view.
+                </div>
+              } @else if (table.role === 'HEADER') {
+                <!-- HEADER TABLE: Key-Value Column Definition Layout -->
+                @let hRow = rows[0];
+                <div class="grid-scroll">
+                  <table class="header-kv-table">
+                    <thead>
+                      <tr>
+                        <th>SQL Column</th>
+                        <th>Type</th>
+                        <th>Field Label</th>
+                        <th>Extracted Value</th>
+                        <th>Status / Origin</th>
+                        @if (showEvidence()) {
+                          <th>Evidence Quote</th>
+                        }
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (col of visCols; track col.columnName) {
+                        @let cell = getCell(hRow, col.columnName);
+                        <tr
+                          [class.row-error]="(cell?.issues?.length ?? 0) > 0"
+                          [class.row-diff]="cell?.changedFromModel"
+                          [class.row-empty]="!cell?.value"
+                        >
+                          <td class="mono col-name-cell">
+                            <strong>{{ col.columnName }}</strong>
+                            @if (col.isPrimaryKey) { <span class="col-tag tag-pk">PK</span> }
+                            @if (col.required) { <span class="col-tag tag-req">REQ</span> }
+                            @if (col.isConstant) { <span class="col-tag tag-const">CONST</span> }
+                            @if (col.requiresInternalMapping) {
+                              <span class="col-tag tag-cs-map" [title]="col.internalMappingNote || '需 C# 內部對照轉換'">🔄 C# 轉換</span>
+                            }
+                          </td>
+                          <td class="mono type-cell">{{ col.sqlType }}</td>
+                          <td class="label-cell" [title]="col.description || ''">{{ col.label }}</td>
+                          <td class="val-cell">
+                            @if (cell?.value) {
+                              <span class="cell-value">{{ cell!.value }}</span>
+                            } @else {
+                              <span class="empty-val">(NOT_FOUND)</span>
+                            }
+                            @if (cell?.normalizedValue && cell!.normalizedValue !== cell!.value) {
+                              <div class="norm-hint">Norm: <strong>{{ cell!.normalizedValue }}</strong></div>
+                            }
+                            @if (cell?.changedFromModel) {
+                              <div class="diff-hint">Model was: <span class="mono">{{ cell!.modelValue || '(empty)' }}</span></div>
+                            }
+                            @for (iss of cell?.issues ?? []; track iss.errorCode + iss.message) {
+                              <div class="cell-issue">⚠ {{ iss.errorCode }}: {{ iss.message }}</div>
+                            }
+                          </td>
+                          <td class="status-cell">
+                            <span class="st-pill st-{{ cell?.status || 'NOT_FOUND' }}">{{ cell?.status || 'NOT_FOUND' }}</span>
+                            @if (cell?.origin === 'MANUAL') {
+                              <span class="badge badge-manual">MANUAL</span>
+                            }
+                          </td>
+                          @if (showEvidence()) {
+                            <td class="ev-cell">
+                              @for (ev of cell?.evidence ?? []; track $index) {
+                                <button
+                                  type="button"
+                                  class="ev-chip"
+                                  (click)="focusCellEvidence(ev, $event)"
+                                  title="Click to highlight in source document"
+                                >
+                                  <span class="mono">{{ ev.blockId || 'P' + (ev.page || 1) }}</span>
+                                  <span class="ev-q">"{{ ev.quote }}"</span>
+                                </button>
+                              }
+                            </td>
+                          }
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              } @else if (childLayout() === 'grid') {
+                <!-- CHILD TABLE: SQL-Column Grid Layout -->
+                <div class="grid-scroll">
+                  <table class="sql-grid">
+                    <thead>
+                      <tr>
+                        <th class="sticky-idx">#</th>
+                        @for (col of visCols; track col.columnName) {
+                          <th [title]="col.description || col.label">
+                            <div class="th-col-name mono">
+                              {{ col.columnName }}
+                              @if (col.required) { <span class="col-tag tag-req">*</span> }
+                              @if (col.isForeignKey) { <span class="col-tag tag-fk">FK</span> }
+                              @if (col.isSequence) { <span class="col-tag tag-seq">SEQ</span> }
+                            </div>
+                            <div class="th-col-sub">{{ col.label }} · {{ col.sqlType }}</div>
+                          </th>
+                        }
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (row of rows; track row.rowIndex) {
+                        <tr>
+                          <td class="sticky-idx mono">{{ row.rowIndex }}</td>
+                          @for (col of visCols; track col.columnName) {
+                            @let cell = getCell(row, col.columnName);
+                            <td
+                              [class.cell-error]="(cell?.issues?.length ?? 0) > 0"
+                              [class.cell-diff]="cell?.changedFromModel"
+                              [class.empty-val]="!cell?.value"
+                            >
+                              <div class="cell-value">
+                                {{ cell?.value || '—' }}
+                              </div>
+                              @if (cell?.normalizedValue && cell!.normalizedValue !== cell!.value) {
+                                <div class="norm-hint">→ {{ cell!.normalizedValue }}</div>
+                              }
+                              @if (cell?.changedFromModel) {
+                                <div class="diff-hint" [title]="'Original model value: ' + (cell!.modelValue || '(empty)')">
+                                  Δ {{ cell!.modelValue || '∅' }}
+                                </div>
+                              }
+                              @if (showEvidence() && (cell?.evidence?.length ?? 0) > 0) {
+                                <div class="grid-ev-row">
+                                  @for (ev of cell!.evidence; track $index) {
+                                    <button
+                                      type="button"
+                                      class="ev-mini"
+                                      (click)="focusCellEvidence(ev, $event)"
+                                      [title]="(ev.blockId || '') + ': ' + (ev.quote || '')"
+                                    >
+                                      {{ ev.blockId || 'ev' }}
+                                    </button>
+                                  }
+                                </div>
+                              }
+                              @for (iss of cell?.issues ?? []; track iss.errorCode + iss.message) {
+                                <div class="cell-issue" [title]="iss.message">⚠ {{ iss.errorCode }}</div>
+                              }
+                            </td>
+                          }
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              } @else {
+                <!-- CHILD TABLE: Vertical Card View (ideal for wide GOODS tables) -->
+                <div class="child-cards-wrap">
+                  @for (row of rows; track row.rowIndex) {
+                    <div class="child-row-card">
+                      <div class="child-row-card-head">
+                        <strong class="mono">{{ table.tableName }} #{{ row.rowIndex }}</strong>
+                      </div>
+                      <div class="card-kv-grid">
+                        @for (col of visCols; track col.columnName) {
+                          @let cell = getCell(row, col.columnName);
+                          <div
+                            class="card-kv-item"
+                            [class.cell-error]="(cell?.issues?.length ?? 0) > 0"
+                            [class.cell-diff]="cell?.changedFromModel"
+                          >
+                            <div class="card-kv-col mono">
+                              {{ col.columnName }}
+                              @if (col.required) { <span class="col-tag tag-req">*</span> }
+                            </div>
+                            <div class="card-kv-lbl">{{ col.label }}</div>
+                            <div class="card-kv-val" [class.empty-val]="!cell?.value">
+                              {{ cell?.value || '(NOT_FOUND)' }}
+                            </div>
+                            @if (cell?.changedFromModel) {
+                              <div class="diff-hint">Model: {{ cell!.modelValue || '∅' }}</div>
+                            }
+                            @if (showEvidence() && (cell?.evidence?.length ?? 0) > 0) {
+                              <button
+                                type="button"
+                                class="ev-chip"
+                                (click)="focusCellEvidence(cell!.evidence[0], $event)"
+                              >
+                                <span class="mono">{{ cell!.evidence[0].blockId || 'ev' }}</span>
+                                <span class="ev-q">"{{ cell!.evidence[0].quote }}"</span>
+                              </button>
+                            }
+                          </div>
+                        }
+                      </div>
+                    </div>
+                  }
+                </div>
+              }
+            }
+          </div>
+        }
+        }
+
+        <!-- Recent Model Execution History -->
+        @if (doc.taskExecutions.length > 0) {
+          <div class="card exec-card">
+            <div class="table-section-header">
+              <strong>Model Execution History ({{ doc.taskExecutions.length }})</strong>
+              <button type="button" class="btn btn-sm" (click)="showExecutions.set(!showExecutions())">
+                {{ showExecutions() ? 'Collapse ▲' : 'Expand ▾' }}
+              </button>
+            </div>
+            @if (showExecutions()) {
+              <div class="grid-scroll">
+                <table class="ddl-table">
+                  <thead>
+                    <tr>
+                      <th>Time</th>
+                      <th>Model Profile</th>
+                      <th>Model Name</th>
+                      <th>Mode</th>
+                      <th>Dry-Run</th>
+                      <th>Status</th>
+                      <th>Latency</th>
+                      <th>Tokens (In→Out)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (ex of doc.taskExecutions; track ex.executionId) {
+                      <tr>
+                        <td class="mono">{{ ex.createdAt | date:'yyyy-MM-dd HH:mm:ss' }}</td>
+                        <td class="mono">{{ ex.modelProfileId || '—' }}</td>
+                        <td class="mono">{{ ex.modelName || '—' }}</td>
+                        <td>{{ ex.inferenceMode || '—' }}</td>
+                        <td>{{ ex.isDryRun ? 'Yes' : 'No' }}</td>
+                        <td><span class="badge badge-status-{{ ex.status === 'SUCCEEDED' ? 'DISPATCHED' : 'PROCESSING_FAILED' }}">{{ ex.status }}</span></td>
+                        <td class="mono">{{ (ex.durationMs / 1000).toFixed(1) }}s</td>
+                        <td class="mono">{{ ex.promptTokens ?? '—' }} → {{ ex.completionTokens ?? '—' }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </div>
+        }
+      } @else {
+        <div class="card empty-panel">
+          Select a document from the left list to inspect its table-defined model extraction results.
+        </div>
+      }
+    </section>
+
+    <!-- RIGHT SPLIT PANE (OPTIONAL): Source Email / DOCX / PDF Viewer -->
+    @if (showSourcePane() && detail(); as doc) {
+      <aside class="card source-pane">
+        <div class="source-pane-head">
+          <strong>Source Document Preview ({{ doc.sourceType }})</strong>
+          <button type="button" class="btn btn-sm" (click)="showSourcePane.set(false)">✕</button>
+        </div>
+        <div class="source-pane-body">
+          @if (isEmailSource()) {
+            <app-email-viewer
+              [email]="doc.representation?.email ?? null"
+              [attachments]="[]"
+              [highlightedBlockIds]="highlightedBlockIds()"
+              [focusBlockRequest]="focusBlockRequest()"
+              [manualSelectFieldPath]="null"
+            ></app-email-viewer>
+          } @else if (isDocxSource()) {
+            <app-structured-block-viewer
+              [pages]="doc.representation?.pages ?? []"
+              sourceLabel="DOCX"
+              [highlightedBlockIds]="highlightedBlockIds()"
+              [manualSelectFieldPath]="null"
+            ></app-structured-block-viewer>
+          } @else {
+            <app-pdf-viewer
+              [pdfUrl]="activePdfUrl()"
+              [overlays]="[]"
+              [activeFieldPath]="null"
+              [targetPage]="null"
+              [manualSelectFieldPath]="null"
+            ></app-pdf-viewer>
+          }
+        </div>
+      </aside>
+    }
+  </div>
+</div>

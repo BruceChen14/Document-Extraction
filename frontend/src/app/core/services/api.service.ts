@@ -1,30 +1,128 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
+import { ApiConfigService } from './api-config.service';
 import {
   ApproveReviewResponse,
   AutoApprovalAuditSampleResponse,
   DocumentDetailResponse,
   DocumentListResponse,
   DocumentRepresentation,
+  DocumentSchemaSpec,
+  DryRunTableExtractionResponse,
+  ExtractionResultListResponse,
+  GenericDraftExtraction,
   MetricsFieldsResponse,
   MetricsOverviewResponse,
   MetricsQualityResponse,
+  ModelListResponse,
   OutboxMessageDto,
   ReviewDetailResponse,
   ReviewQueueItem,
   SaveReviewDraftResponse,
-  SiV1DraftExtraction,
+  SchemaListResponse,
+  TableDrivenExtractionResult,
 } from '../models/document.model';
 
 @Injectable({ providedIn: 'root' })
 export class ApiService {
   private readonly http = inject(HttpClient);
-  private readonly baseUrl = '/api';
+  private readonly apiConfig = inject(ApiConfigService);
+
+  private get baseUrl(): string {
+    return this.apiConfig.apiBaseUrl();
+  }
 
   getHealth(): Observable<{ status: string; database: string; timestamp: string }> {
     return this.http.get<{ status: string; database: string; timestamp: string }>(
       `${this.baseUrl}/health`
+    );
+  }
+
+  // ---- Schemas (V2 Schema Registry) ----
+  listSchemas(includeDisabled = false): Observable<SchemaListResponse> {
+    const params = includeDisabled ? new HttpParams().set('includeDisabled', 'true') : undefined;
+    return this.http.get<SchemaListResponse>(`${this.baseUrl}/schemas`, { params });
+  }
+
+  getSchemaSpec(targetSchema: string, schemaVersion?: string): Observable<DocumentSchemaSpec> {
+    let params = new HttpParams();
+    if (schemaVersion) params = params.set('schemaVersion', schemaVersion);
+    return this.http.get<DocumentSchemaSpec>(
+      `${this.baseUrl}/schemas/${encodeURIComponent(targetSchema)}`,
+      { params }
+    );
+  }
+
+  // ---- Model Registry & Table-Driven Extraction Results ----
+  listModels(filters?: {
+    taskId?: string;
+    targetSchema?: string;
+    status?: string;
+  }): Observable<ModelListResponse> {
+    let params = new HttpParams();
+    if (filters?.taskId) params = params.set('taskId', filters.taskId);
+    if (filters?.targetSchema) params = params.set('targetSchema', filters.targetSchema);
+    if (filters?.status) params = params.set('status', filters.status);
+    return this.http.get<ModelListResponse>(`${this.baseUrl}/models`, { params });
+  }
+
+  listExtractionResults(filters?: {
+    targetSchema?: string;
+    status?: string;
+    modelProfileId?: string;
+    templateGroup?: string;
+    ingestionSource?: string;
+    requiredModels?: string[];
+    goodsMode?: string;
+    sourceTag?: string;
+    search?: string;
+    onlyWithResults?: boolean;
+    onlyMultiModel?: boolean;
+    page?: number;
+    pageSize?: number;
+  }): Observable<ExtractionResultListResponse> {
+    let params = new HttpParams();
+    if (filters?.targetSchema) params = params.set('targetSchema', filters.targetSchema);
+    if (filters?.status) params = params.set('status', filters.status);
+    if (filters?.modelProfileId) params = params.set('modelProfileId', filters.modelProfileId);
+    if (filters?.templateGroup) params = params.set('templateGroup', filters.templateGroup);
+    if (filters?.ingestionSource) params = params.set('ingestionSource', filters.ingestionSource);
+    if (filters?.requiredModels && filters.requiredModels.length > 0) {
+      params = params.set('requiredModels', filters.requiredModels.join(','));
+    }
+    if (filters?.goodsMode) params = params.set('goodsMode', filters.goodsMode);
+    if (filters?.sourceTag) params = params.set('sourceTag', filters.sourceTag);
+    if (filters?.search?.trim()) params = params.set('search', filters.search.trim());
+    if (filters?.onlyWithResults !== undefined) {
+      params = params.set('onlyWithResults', String(filters.onlyWithResults));
+    }
+    if (filters?.onlyMultiModel) {
+      params = params.set('onlyMultiModel', 'true');
+    }
+    if (filters?.page) params = params.set('page', filters.page.toString());
+    if (filters?.pageSize) params = params.set('pageSize', filters.pageSize.toString());
+    return this.http.get<ExtractionResultListResponse>(`${this.baseUrl}/extraction-results`, { params });
+  }
+
+  getExtractionResultDetail(
+    docId: string,
+    includeRepresentation = true
+  ): Observable<TableDrivenExtractionResult> {
+    const params = new HttpParams().set('includeRepresentation', String(includeRepresentation));
+    return this.http.get<TableDrivenExtractionResult>(
+      `${this.baseUrl}/extraction-results/${encodeURIComponent(docId)}`,
+      { params }
+    );
+  }
+
+  dryRunModelExtraction(
+    docId: string,
+    modelProfileOverride?: string
+  ): Observable<DryRunTableExtractionResponse> {
+    return this.http.post<DryRunTableExtractionResponse>(
+      `${this.baseUrl}/extraction-results/${encodeURIComponent(docId)}/dry-run`,
+      { modelProfileOverride: modelProfileOverride || null }
     );
   }
 
@@ -106,6 +204,23 @@ export class ApiService {
     return this.http.post(`${this.baseUrl}/documents/${encodeURIComponent(docId)}/retry`, null);
   }
 
+  classifyDocument(docId: string): Observable<any> {
+    return this.http.post(`${this.baseUrl}/documents/${encodeURIComponent(docId)}/classify`, null);
+  }
+
+  reclassifyDocument(
+    docId: string,
+    targetSchema: string,
+    reviewer: string,
+    autoExtract = true
+  ): Observable<any> {
+    return this.http.post(`${this.baseUrl}/documents/${encodeURIComponent(docId)}/reclassify`, {
+      targetSchema,
+      reviewer,
+      autoExtract,
+    });
+  }
+
   // ---- Reviews ----
   getReviewQueue(): Observable<ReviewQueueItem[]> {
     return this.http.get<ReviewQueueItem[]>(`${this.baseUrl}/reviews`);
@@ -117,7 +232,7 @@ export class ApiService {
 
   saveReviewDraft(
     docId: string,
-    workingExtraction: SiV1DraftExtraction,
+    workingExtraction: GenericDraftExtraction,
     reviewer: string,
     note?: string
   ): Observable<SaveReviewDraftResponse> {
@@ -129,7 +244,7 @@ export class ApiService {
 
   approveReview(
     docId: string,
-    finalExtraction: SiV1DraftExtraction,
+    finalExtraction: GenericDraftExtraction,
     reviewer: string,
     acknowledgedWarnings: string[],
     reviewNote?: string

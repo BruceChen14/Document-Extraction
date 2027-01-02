@@ -1,0 +1,173 @@
+[
+  {
+    "targetSchema": "DG_REQUEST_V1",
+    "schemaVersion": "1.0",
+    "sourceType": "EMAIL",
+    "sampleName": "DG_REQUEST_V1_Canonical_TSL_Style",
+    "displayOrder": 1,
+    "isActive": true,
+    "derivedText": "[E_BODY_B001] 01: Booking No : 545BK0000001\n[E_BODY_B002] 02: 1st Vessel Name : SAMPLE FEEDER\n[E_BODY_B003] 03: 1st Voyage No : 2601N\n[E_BODY_B004] 04: POL : PHMNN\n[E_BODY_B005] 06: 2nd Vessel Name : YM SAMPLE\n[E_BODY_B006] 07: 2nd Voyage No : 093S\n[E_BODY_B007] 08: Port of Transfer: CNSKU\n[E_BODY_B008] 09: POD : AUSYD\n[E_BODY_B009] 11: Final Destination: AUSYD\n[E_BODY_B010] 13: EMERGENCY TEL NO : +61-2-0000-0000 / SAMPLE CONTACT\n[E_BODY_B011] Request Number :1\n[E_BODY_B012] 14: Container_Type: 20GP Ctnr Num: 2\n[E_BODY_B013] 15: UN No : 2794\n[E_BODY_B014] 16: IMCO Class / (Subsidiary Risk) : 8/\n[E_BODY_B015] 17: Proper Shipping Name : BATTERIES, WET, FILLED WITH ACID\n[E_BODY_B016] 18: Technical Name (if applicable) : LEAD STORAGE\n[E_BODY_B017] 19: Limited Quantity/Excepted Quantity : /\n[E_BODY_B018] 20: Gross / Net Weight in Unit KGS : 18855/18430\n[E_BODY_B019] 21: Number and Type of Outer Packing : 60 PALLETS\n[E_BODY_B020] 22: Number and Type of Inner Packing :\n[E_BODY_B021] 23: Flashpoint (Minimum in Celsius) : 253C\n[E_BODY_B022] 24: Packing Group / Packing Code : /\n[E_BODY_B023] 25: Marine Pollutant (Yes/No/Severe) : N\n[E_BODY_B024] 26: EMS : F-A, S-B",
+    "expectedJson": {
+      "schema": "DG_REQUEST_V1",
+      "schemaVersion": "1.0",
+      "operator": { "rawValue": null, "status": "NOT_FOUND", "evidence": [] },
+      "bookingRef": { "rawValue": "545BK0000001", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B001", "quote": "01: Booking No : 545BK0000001" }] },
+      "reqNo": { "rawValue": "1", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B011", "quote": "Request Number :1" }] },
+      "addInfo": { "rawValue": "+61-2-0000-0000 / SAMPLE CONTACT", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B010", "quote": "13: EMERGENCY TEL NO : +61-2-0000-0000 / SAMPLE CONTACT" }] },
+      "otherDetails": { "rawValue": "F-A, S-B", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B024", "quote": "26: EMS : F-A, S-B" }] },
+      "voyages": {
+        "status": "PRESENT",
+        "items": [
+          {
+            "vessel": { "rawValue": "SAMPLE FEEDER", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B002", "quote": "02: 1st Vessel Name : SAMPLE FEEDER" }] },
+            "voyage": { "rawValue": "2601N", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B003", "quote": "03: 1st Voyage No : 2601N" }] },
+            "commonVoyage": { "rawValue": null, "status": "NOT_FOUND", "evidence": [] },
+            "pol": { "rawValue": "PHMNN", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B004", "quote": "04: POL : PHMNN" }] },
+            "dport": { "rawValue": "CNSKU", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B007", "quote": "08: Port of Transfer: CNSKU" }] },
+            "pod": { "rawValue": "AUSYD", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B009", "quote": "11: Final Destination: AUSYD" }] },
+            "feeder": { "rawValue": null, "status": "NOT_FOUND", "evidence": [] }
+          },
+          {
+            "vessel": { "rawValue": "YM SAMPLE", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B005", "quote": "06: 2nd Vessel Name : YM SAMPLE" }] },
+            "voyage": { "rawValue": "093S", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B006", "quote": "07: 2nd Voyage No : 093S" }] },
+            "commonVoyage": { "rawValue": null, "status": "NOT_FOUND", "evidence": [] },
+            "pol": { "rawValue": "CNSKU", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B007", "quote": "08: Port of Transfer: CNSKU" }] },
+            "dport": { "rawValue": "AUSYD", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B008", "quote": "09: POD : AUSYD" }] },
+            "pod": { "rawValue": "AUSYD", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B009", "quote": "11: Final Destination: AUSYD" }] },
+            "feeder": { "rawValue": null, "status": "NOT_FOUND", "evidence": [] }
+          }
+        ],
+        "evidence": [{ "blockId": "E_BODY_B002", "quote": "02: 1st Vessel Name : SAMPLE FEEDER" }]
+      },
+      "containers": {
+        "status": "PRESENT",
+        "items": [
+          {
+            "containerCount": { "rawValue": "2", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B012", "quote": "Ctnr Num: 2" }] },
+            "containerSize": { "rawValue": "20", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B012", "quote": "Container_Type: 20GP" }] },
+            "containerType": { "rawValue": "GP", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B012", "quote": "Container_Type: 20GP" }] }
+          }
+        ],
+        "evidence": [{ "blockId": "E_BODY_B012", "quote": "14: Container_Type: 20GP Ctnr Num: 2" }]
+      },
+      "goods": {
+        "status": "PRESENT",
+        "items": [
+          {
+            "unNo": { "rawValue": "2794", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B013", "quote": "15: UN No : 2794" }] },
+            "imdgClass": { "rawValue": "8", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B014", "quote": "16: IMCO Class / (Subsidiary Risk) : 8/" }] },
+            "psn": { "rawValue": "BATTERIES, WET, FILLED WITH ACID", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B015", "quote": "17: Proper Shipping Name : BATTERIES, WET, FILLED WITH ACID" }] },
+            "techName": { "rawValue": "LEAD STORAGE", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B016", "quote": "18: Technical Name (if applicable) : LEAD STORAGE" }] },
+            "packingGroup": { "rawValue": null, "status": "NOT_FOUND", "evidence": [] },
+            "flashPoint": { "rawValue": "253", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B021", "quote": "253C" }] },
+            "flashPointUnit": { "rawValue": "C", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B021", "quote": "253C" }] },
+            "grossWeight": { "rawValue": "18855", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B018", "quote": "18855/18430" }] },
+            "grossWeightUnit": { "rawValue": "KGS", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B018", "quote": "in Unit KGS" }] },
+            "netWeight": { "rawValue": "18430", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B018", "quote": "18855/18430" }] },
+            "netWeightUnit": { "rawValue": "KGS", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B018", "quote": "in Unit KGS" }] },
+            "capacity": { "rawValue": null, "status": "NOT_FOUND", "evidence": [] },
+            "capacityUnit": { "rawValue": null, "status": "NOT_FOUND", "evidence": [] },
+            "innerPkgQty": { "rawValue": null, "status": "NOT_FOUND", "evidence": [] },
+            "innerPkgType": { "rawValue": null, "status": "NOT_FOUND", "evidence": [] },
+            "innerPkgDesc": { "rawValue": null, "status": "NOT_FOUND", "evidence": [] },
+            "outerPkgQty": { "rawValue": "60", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B019", "quote": "60 PALLETS" }] },
+            "outerPkgType": { "rawValue": "PALLETS", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B019", "quote": "60 PALLETS" }] },
+            "outerPkgDesc": { "rawValue": "60 PALLETS", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B019", "quote": "60 PALLETS" }] },
+            "nec": { "rawValue": null, "status": "NOT_FOUND", "evidence": [] },
+            "necUnit": { "rawValue": null, "status": "NOT_FOUND", "evidence": [] },
+            "commodityName": { "rawValue": null, "status": "NOT_FOUND", "evidence": [] },
+            "marinePollutant": { "rawValue": "N", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B023", "quote": "25: Marine Pollutant (Yes/No/Severe) : N" }] },
+            "limitedQty": { "rawValue": null, "status": "NOT_FOUND", "evidence": [] },
+            "exceptedQty": { "rawValue": null, "status": "NOT_FOUND", "evidence": [] },
+            "controlTemp": { "rawValue": null, "status": "NOT_FOUND", "evidence": [] },
+            "emergencyTemp": { "rawValue": null, "status": "NOT_FOUND", "evidence": [] },
+            "goodsAddInfo": { "rawValue": "F-A, S-B", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B024", "quote": "26: EMS : F-A, S-B" }] }
+          }
+        ],
+        "evidence": [{ "blockId": "E_BODY_B013", "quote": "15: UN No : 2794" }]
+      },
+      "segGroups": { "status": "NOT_FOUND", "items": [], "evidence": [] }
+    }
+  },
+  {
+    "targetSchema": "DG_REQUEST_V1",
+    "schemaVersion": "1.0",
+    "sourceType": "EMAIL",
+    "sampleName": "DG_REQUEST_V1_Canonical_SITC_SwappedLabels",
+    "displayOrder": 2,
+    "isActive": true,
+    "derivedText": "[E_BODY_B001] 1. Booking ref no. : HFRITGCM000001\n[E_BODY_B002] 2. Shipper ref no. (S/O): 5350\n[E_BODY_B003] 3. Vessel : 304S\n[E_BODY_B004] 4. Voyage : YM SAMPLE TWO\n[E_BODY_B005] 5. POL : RIZHAO,CHINA\n[E_BODY_B006] 6. POD : TAICHUNG,TAIWAN\n[E_BODY_B007] 7. Final Destination : TAICHUNG,TAIWAN\n[E_BODY_B008] 8. Container : 2*20TK\n[E_BODY_B009] 9. Class : 3\n[E_BODY_B010] 10. UNNO : 2265\n[E_BODY_B011] 11. PSN (Proper Shipping Name) : N,N-DIMETHYLFORMAMIDE\n[E_BODY_B012] 12. Chemical Name: N,N-DIMETHYLFORMAMIDE\n[E_BODY_B013] 14. Packing group : III\n[E_BODY_B014] 15. Flash point(centigrade) : 59℃\n[E_BODY_B015] 16. EMS : F-E, S-D\n[E_BODY_B016] 18. Number/kind/type of outer pkgs : 1 ISO TANK\n[E_BODY_B017] 19. Total Net weight(kg) : 20000KGS\n[E_BODY_B018] 20. Total Gross Weight(kg) : 20000KGS\n[E_BODY_B019] 21. Total Capacity(L) : 24CBM\n[E_BODY_B020] 22. Marine Pollutant : NO\n[E_BODY_B021] 23. Contact number with country Code: Mobile: SAMPLE 15900000000\n[E_BODY_B022] 24. PACKING CODE:TK",
+    "expectedJson": {
+      "schema": "DG_REQUEST_V1",
+      "schemaVersion": "1.0",
+      "operator": { "rawValue": null, "status": "NOT_FOUND", "evidence": [] },
+      "bookingRef": { "rawValue": "HFRITGCM000001", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B001", "quote": "1. Booking ref no. : HFRITGCM000001" }] },
+      "reqNo": { "rawValue": "5350", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B002", "quote": "2. Shipper ref no. (S/O): 5350" }] },
+      "addInfo": { "rawValue": "Mobile: SAMPLE 15900000000", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B021", "quote": "Mobile: SAMPLE 15900000000" }] },
+      "otherDetails": { "rawValue": "F-E, S-D", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B015", "quote": "16. EMS : F-E, S-D" }] },
+      "voyages": {
+        "status": "PRESENT",
+        "items": [
+          {
+            "vessel": { "rawValue": "YM SAMPLE TWO", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B004", "quote": "4. Voyage : YM SAMPLE TWO" }] },
+            "voyage": { "rawValue": "304S", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B003", "quote": "3. Vessel : 304S" }] },
+            "commonVoyage": { "rawValue": null, "status": "NOT_FOUND", "evidence": [] },
+            "pol": { "rawValue": "RIZHAO,CHINA", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B005", "quote": "5. POL : RIZHAO,CHINA" }] },
+            "dport": { "rawValue": "TAICHUNG,TAIWAN", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B006", "quote": "6. POD : TAICHUNG,TAIWAN" }] },
+            "pod": { "rawValue": "TAICHUNG,TAIWAN", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B007", "quote": "7. Final Destination : TAICHUNG,TAIWAN" }] },
+            "feeder": { "rawValue": null, "status": "NOT_FOUND", "evidence": [] }
+          }
+        ],
+        "evidence": [{ "blockId": "E_BODY_B004", "quote": "4. Voyage : YM SAMPLE TWO" }]
+      },
+      "containers": {
+        "status": "PRESENT",
+        "items": [
+          {
+            "containerCount": { "rawValue": "2", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B008", "quote": "2*20TK" }] },
+            "containerSize": { "rawValue": "20", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B008", "quote": "2*20TK" }] },
+            "containerType": { "rawValue": "TK", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B008", "quote": "2*20TK" }] }
+          }
+        ],
+        "evidence": [{ "blockId": "E_BODY_B008", "quote": "8. Container : 2*20TK" }]
+      },
+      "goods": {
+        "status": "PRESENT",
+        "items": [
+          {
+            "unNo": { "rawValue": "2265", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B010", "quote": "10. UNNO : 2265" }] },
+            "imdgClass": { "rawValue": "3", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B009", "quote": "9. Class : 3" }] },
+            "psn": { "rawValue": "N,N-DIMETHYLFORMAMIDE", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B011", "quote": "11. PSN (Proper Shipping Name) : N,N-DIMETHYLFORMAMIDE" }] },
+            "techName": { "rawValue": "N,N-DIMETHYLFORMAMIDE", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B012", "quote": "12. Chemical Name: N,N-DIMETHYLFORMAMIDE" }] },
+            "packingGroup": { "rawValue": "III", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B013", "quote": "14. Packing group : III" }] },
+            "flashPoint": { "rawValue": "59", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B014", "quote": "59℃" }] },
+            "flashPointUnit": { "rawValue": "℃", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B014", "quote": "59℃" }] },
+            "grossWeight": { "rawValue": "20000", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B018", "quote": "20000KGS" }] },
+            "grossWeightUnit": { "rawValue": "KGS", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B018", "quote": "20000KGS" }] },
+            "netWeight": { "rawValue": "20000", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B017", "quote": "20000KGS" }] },
+            "netWeightUnit": { "rawValue": "KGS", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B017", "quote": "20000KGS" }] },
+            "capacity": { "rawValue": "24", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B019", "quote": "24CBM" }] },
+            "capacityUnit": { "rawValue": "CBM", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B019", "quote": "24CBM" }] },
+            "innerPkgQty": { "rawValue": null, "status": "NOT_FOUND", "evidence": [] },
+            "innerPkgType": { "rawValue": null, "status": "NOT_FOUND", "evidence": [] },
+            "innerPkgDesc": { "rawValue": null, "status": "NOT_FOUND", "evidence": [] },
+            "outerPkgQty": { "rawValue": "1", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B016", "quote": "1 ISO TANK" }] },
+            "outerPkgType": { "rawValue": "TK", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B022", "quote": "24. PACKING CODE:TK" }] },
+            "outerPkgDesc": { "rawValue": "ISO TANK", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B016", "quote": "1 ISO TANK" }] },
+            "nec": { "rawValue": null, "status": "NOT_FOUND", "evidence": [] },
+            "necUnit": { "rawValue": null, "status": "NOT_FOUND", "evidence": [] },
+            "commodityName": { "rawValue": null, "status": "NOT_FOUND", "evidence": [] },
+            "marinePollutant": { "rawValue": "NO", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B020", "quote": "22. Marine Pollutant : NO" }] },
+            "limitedQty": { "rawValue": null, "status": "NOT_FOUND", "evidence": [] },
+            "exceptedQty": { "rawValue": null, "status": "NOT_FOUND", "evidence": [] },
+            "controlTemp": { "rawValue": null, "status": "NOT_FOUND", "evidence": [] },
+            "emergencyTemp": { "rawValue": null, "status": "NOT_FOUND", "evidence": [] },
+            "goodsAddInfo": { "rawValue": "F-E, S-D", "status": "PRESENT", "evidence": [{ "blockId": "E_BODY_B015", "quote": "16. EMS : F-E, S-D" }] }
+          }
+        ],
+        "evidence": [{ "blockId": "E_BODY_B010", "quote": "10. UNNO : 2265" }]
+      },
+      "segGroups": { "status": "NOT_FOUND", "items": [], "evidence": [] }
+    }
+  }
+]

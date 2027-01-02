@@ -92,6 +92,7 @@ public class DocumentValidationService
         if (validation.IsAutoApprovable)
         {
             doc.FinalJson = validation.NormalizedFinalJson;
+            doc.VerifiedExtractionJson = doc.DraftJson;
             var approveEvent = doc.TransitionTo(
                 DocumentStatus.AUTO_APPROVED,
                 "AUTO_APPROVED",

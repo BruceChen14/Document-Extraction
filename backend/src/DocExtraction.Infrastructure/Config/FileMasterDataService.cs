@@ -42,6 +42,16 @@ public class FileMasterDataService : IMasterDataService
         return Lookup(_containerTypeAliasMap, rawContainerType);
     }
 
+    public MasterDataLookupResult Lookup(string dictionaryName, string rawValue)
+    {
+        return dictionaryName.Trim().ToLowerInvariant() switch
+        {
+            "ports" or "port" => LookupPort(rawValue),
+            "container_types" or "containertypes" => LookupContainerType(rawValue),
+            _ => new MasterDataLookupResult { Found = false }
+        };
+    }
+
     private static MasterDataLookupResult Lookup(Dictionary<string, List<(string Code, string Name)>> map, string rawValue)
     {
         var key = NormalizeKey(rawValue);

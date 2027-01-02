@@ -6,5 +6,6 @@ public enum SourceType
     PDF_SCANNED,
     EMAIL,
     EMAIL_ATTACHMENT,
-    IMAGE
+    IMAGE,
+    DOCX
 }

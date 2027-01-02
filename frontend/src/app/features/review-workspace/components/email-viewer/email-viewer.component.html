@@ -1,54 +1,100 @@
 <div class="email-viewer-shell">
   @if (email) {
     <div class="email-headers">
-      <div><strong>Subject:</strong> {{ email.headers.subject || '(No Subject)' }}</div>
+      <div class="subject-line" [title]="email.headers.subject || ''">
+        {{ email.headers.subject || '(No Subject)' }}
+      </div>
       <div class="meta-row">
         <span><strong>From:</strong> {{ email.headers.from_address || '—' }}</span>
         <span><strong>Date:</strong> {{ email.headers.sent_date || '—' }}</span>
+        @if (email.headers.to_addresses.length) {
+          <span class="meta-to" [title]="email.headers.to_addresses.join(', ')">
+            <strong>To:</strong> {{ email.headers.to_addresses.join(', ') }}
+          </span>
+        }
       </div>
-      @if (email.headers.to_addresses.length) {
-        <div class="meta-row"><strong>To:</strong> {{ email.headers.to_addresses.join(', ') }}</div>
-      }
     </div>
 
-    <div class="email-tabs">
-      <button class="tab-btn" [class.active]="activeTab() === 'structured'" (click)="activeTab.set('structured')">
-        Latest Body &amp; Tables
-      </button>
-      @if (email.sanitized_html) {
-        <button class="tab-btn" [class.active]="activeTab() === 'html'" (click)="activeTab.set('html')">
-          Sanitized HTML
+    <div class="email-toolbar">
+      <div class="email-tabs">
+        <button class="tab-btn" [class.active]="activeTab() === 'structured'" (click)="activeTab.set('structured')">
+          Latest Body ({{ totalLatestBlockCount }})
         </button>
+        @if (email.sanitized_html) {
+          <button class="tab-btn" [class.active]="activeTab() === 'html'" (click)="activeTab.set('html')">
+            HTML
+          </button>
+        }
+        <button class="tab-btn" [class.active]="activeTab() === 'quoted'" (click)="activeTab.set('quoted')">
+          Quoted ({{ quotedBlocks.length }})
+        </button>
+        <button class="tab-btn" [class.active]="activeTab() === 'attachments'" (click)="activeTab.set('attachments')">
+          Attachments ({{ attachments.length }})
+        </button>
+      </div>
+
+      @if (activeTab() === 'structured') {
+        <div class="body-search-wrap">
+          <input
+            type="text"
+            class="body-search-input"
+            placeholder="Filter lines (e.g. UN, POL, Flash)..."
+            [ngModel]="searchQuery()"
+            (ngModelChange)="searchQuery.set($event)"
+          />
+          @if (searchQuery()) {
+            <button type="button" class="search-clear-btn" (click)="searchQuery.set('')" title="Clear filter">×</button>
+          }
+        </div>
       }
-      <button class="tab-btn" [class.active]="activeTab() === 'quoted'" (click)="activeTab.set('quoted')">
-        Quoted History ({{ quotedBlocks.length }})
-      </button>
-      <button class="tab-btn" [class.active]="activeTab() === 'attachments'" (click)="activeTab.set('attachments')">
-        Attachments ({{ attachments.length }})
-      </button>
     </div>
 
     @if (manualSelectFieldPath) {
       <div class="manual-email-bar">
-        <span>✋ Select text or click a block to attach Manual Evidence for <strong>{{ manualSelectFieldPath }}</strong></span>
-        <button class="btn btn-sm btn-primary" (click)="captureWindowSelection()">Use Highlighted Text</button>
+        <span>✋ Click any row or select text to attach evidence for <strong class="mono">{{ manualSelectFieldPath }}</strong></span>
+        <button class="btn btn-sm btn-primary" (click)="captureWindowSelection()">Use Selected Text</button>
       </div>
     }
 
-    <div class="email-content">
+    <div class="email-content" #emailContent>
       @if (activeTab() === 'structured') {
-        <div class="blocks-list">
+        <div class="doc-sheet">
           @for (blk of latestTextBlocks; track blk.block_id) {
-            <div
-              [id]="'email-block-' + blk.block_id"
-              class="email-block"
-              [class.highlighted]="isHighlighted(blk.block_id)"
-              [class.clickable]="!!manualSelectFieldPath"
-              (click)="selectBlockAsManual(blk)"
-            >
-              <span class="block-id-chip mono">{{ blk.block_id }}</span>
-              <span class="block-text">{{ blk.text }}</span>
-            </div>
+            @let parsed = parseLine(blk.text);
+            @if (parsed.isDivider) {
+              <div [id]="'email-block-' + blk.block_id" class="doc-divider-row">
+                <span class="doc-gutter mono" [title]="blk.block_id">{{ shortBlockId(blk.block_id) }}</span>
+                <div class="doc-divider-line"></div>
+              </div>
+            } @else {
+              <div
+                [id]="'email-block-' + blk.block_id"
+                class="doc-row"
+                [class.highlighted]="isHighlighted(blk.block_id)"
+                [class.focused]="isFocused(blk.block_id)"
+                [class.clickable]="!!manualSelectFieldPath"
+                (click)="selectBlockAsManual(blk)"
+              >
+                <span class="doc-gutter mono" [title]="blk.block_id">{{ shortBlockId(blk.block_id) }}</span>
+                <div class="doc-line-body">
+                  @if (parsed.label) {
+                    <span class="kv-label">{{ parsed.label }}</span>
+                    <span class="kv-sep">:</span>
+                    <span class="kv-value" [class.kv-empty]="!parsed.value">{{ parsed.value || '—' }}</span>
+                  } @else {
+                    <span class="plain-text">{{ parsed.plain }}</span>
+                  }
+                </div>
+                @if (isHighlighted(blk.block_id)) {
+                  <span class="row-ev-tag">Evidence</span>
+                } @else if (manualSelectFieldPath) {
+                  <span class="row-pick-hint">+ Attach</span>
+                }
+              </div>
+            }
+          }
+          @if (latestTextBlocks.length === 0) {
+            <div class="empty-note">No matching lines in latest body.</div>
           }
         </div>
 
@@ -86,12 +132,19 @@
         @if (quotedBlocks.length === 0) {
           <div class="empty-note">No quoted history detected in this email.</div>
         } @else {
-          @for (qb of quotedBlocks; track qb.block_id) {
-            <div class="email-block quoted-block">
-              <span class="block-id-chip mono">{{ qb.block_id }}</span>
-              <span>{{ qb.text }}</span>
-            </div>
-          }
+          <div class="doc-sheet quoted-sheet">
+            @for (qb of quotedBlocks; track qb.block_id) {
+              <div
+                [id]="'email-block-' + qb.block_id"
+                class="doc-row quoted-row"
+                [class.highlighted]="isHighlighted(qb.block_id)"
+                [class.focused]="isFocused(qb.block_id)"
+              >
+                <span class="doc-gutter mono" [title]="qb.block_id">{{ shortBlockId(qb.block_id) }}</span>
+                <div class="doc-line-body"><span class="plain-text">{{ qb.text }}</span></div>
+              </div>
+            }
+          </div>
         }
       }
 

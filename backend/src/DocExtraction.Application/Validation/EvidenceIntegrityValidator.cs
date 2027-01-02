@@ -212,16 +212,13 @@ public static class EvidenceIntegrityValidator
         return outcome;
     }
 
-    public static void ValidateContainerRowAlignment(
-        int containerIndex,
-        IEnumerable<DocumentBlockDto> containerNoBlocks,
-        IEnumerable<DocumentBlockDto> isoTypeBlocks,
-        IEnumerable<DocumentBlockDto> grossWeightBlocks,
+    public static void ValidateRowAlignment(
+        string groupKey,
+        int itemIndex,
+        IEnumerable<DocumentBlockDto> rowBlocks,
         List<ValidationIssue> issues)
     {
-        var tableCells = containerNoBlocks
-            .Concat(isoTypeBlocks)
-            .Concat(grossWeightBlocks)
+        var tableCells = rowBlocks
             .Where(b => string.Equals(b.Type, "table_cell", StringComparison.OrdinalIgnoreCase)
                         && !string.IsNullOrWhiteSpace(b.TableId)
                         && b.Row.HasValue)
@@ -241,11 +238,25 @@ public static class EvidenceIntegrityValidator
                 {
                     ErrorCode = "CROSS_FIELD_MISMATCH",
                     Severity = ValidationSeverity.BLOCKING_ERROR,
-                    FieldPath = $"containers.items[{containerIndex}]",
-                    Message = $"Container item #{containerIndex + 1} mixes evidence from different rows ({string.Join(", ", distinctRows)}) of table '{tableGroup.Key}'."
+                    FieldPath = $"{groupKey}.items[{itemIndex}]",
+                    Message = $"Item #{itemIndex + 1} in '{groupKey}' mixes evidence from different rows ({string.Join(", ", distinctRows)}) of table '{tableGroup.Key}'."
                 });
             }
         }
+    }
+
+    public static void ValidateContainerRowAlignment(
+        int containerIndex,
+        IEnumerable<DocumentBlockDto> containerNoBlocks,
+        IEnumerable<DocumentBlockDto> isoTypeBlocks,
+        IEnumerable<DocumentBlockDto> grossWeightBlocks,
+        List<ValidationIssue> issues)
+    {
+        ValidateRowAlignment(
+            "containers",
+            containerIndex,
+            containerNoBlocks.Concat(isoTypeBlocks).Concat(grossWeightBlocks),
+            issues);
     }
 
     private static string StripTargetPrefixIfAny(string blockId, out bool isExample)

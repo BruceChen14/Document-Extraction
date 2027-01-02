@@ -1,0 +1,26 @@
+# Ollama Modelfile for RTX 5060 Round 2 QLoRA DG_REQUEST_V1 (Microsoft Phi-4-mini-instruct, 3.8B, MIT)
+# Exact parity with HuggingFace tokenizer.apply_chat_template:
+#   <|system|>SYS<|end|><|user|>USR<|end|><|assistant|>RESP<|end|>
+# Build command:
+#   ollama create dg-request-phi4-mini:v2 -q Q4_K_M -f training/modelfiles/dg_request_phi4_mini_v2.Modelfile
+
+FROM ../outputs/dg_request_phi4_mini_v2/dg_request_phi4_mini_v2.official_f16.gguf
+
+TEMPLATE """{{- if .Messages }}
+{{- if .System }}<|system|>{{ .System }}<|end|>{{ end }}
+{{- range $i, $_ := .Messages }}
+{{- if eq .Role "system" }}<|system|>{{ .Content }}<|end|>
+{{- else if eq .Role "user" }}<|user|>{{ .Content }}<|end|>
+{{- else if eq .Role "assistant" }}<|assistant|>{{ .Content }}<|end|>
+{{- end }}
+{{- end }}<|assistant|>
+{{- else }}
+{{- if .System }}<|system|>{{ .System }}<|end|>{{ end }}{{- if .Prompt }}<|user|>{{ .Prompt }}<|end|>{{ end }}<|assistant|>
+{{- end }}"""
+
+PARAMETER temperature 0.0
+PARAMETER num_ctx 6144
+PARAMETER num_predict 4096
+PARAMETER stop "<|end|>"
+PARAMETER stop "<|endoftext|>"
+PARAMETER stop "<|user|>"

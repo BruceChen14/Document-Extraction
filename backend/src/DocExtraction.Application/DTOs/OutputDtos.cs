@@ -3,9 +3,14 @@ namespace DocExtraction.Application.DTOs;
 public class OutputOptions
 {
     /// <summary>
-    /// FILE (default for V1), HTTP, or DISABLED.
+    /// FILE (default for V1), HTTP, DATABASE, or DISABLED.
     /// </summary>
     public string Mode { get; set; } = "FILE";
+
+    /// <summary>
+    /// When true, also projects approved documents into schema-specific target DB tables via DatabaseTableOutputAdapter.
+    /// </summary>
+    public bool EnableDatabaseProjection { get; set; } = false;
 
     /// <summary>
     /// Directory where FileOutputAdapter writes exported Final JSON payloads.

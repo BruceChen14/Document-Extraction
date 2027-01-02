@@ -29,6 +29,13 @@ public class Document
     public string? ModelName { get; set; }
     public string? PromptVersion { get; set; }
 
+    // V2 Domain-native Core & Learning Data Flywheel fields (nullable for V1 backward compatibility)
+    public string? ModelProfileId { get; set; }
+    public string? InferenceMode { get; set; }
+    public string? VerifiedExtractionJson { get; set; }
+    public string? TemplateGroup { get; set; }
+    public string? ClassificationJson { get; set; }
+
     public DateTime ReceivedAt { get; set; } = DateTime.UtcNow;
     public DateTime? ParsedAt { get; set; }
     public DateTime? ExtractedAt { get; set; }
